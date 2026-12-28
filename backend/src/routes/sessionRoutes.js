@@ -1,4 +1,5 @@
 import express from "express";
+import { isValidObjectId } from "mongoose";
 import { 
     createSession, 
     getActiveSessions, 
@@ -10,6 +11,11 @@ import {
 import { protectRoute } from "../middleware/protectRoute.js";
 
 const router = express.Router();
+
+// a mistyped link is a missing session, not a server error
+router.param("id", (req, res, next, id) =>
+    isValidObjectId(id) ? next() : res.status(404).json({ message: "Session not found." })
+);
 
 router.post("/", protectRoute, createSession);
 router.get("/active", protectRoute, getActiveSessions);
