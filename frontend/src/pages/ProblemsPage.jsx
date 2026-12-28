@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from "react-router";
-import { Terminal, Search, ArrowUpRight, Filter } from "lucide-react";
+import { Terminal, Search, ArrowUpRight } from "lucide-react";
 import { PROBLEMS } from "../data/problems";
 import { getDifficultyColor } from "../lib/utils";
 import Navbar from "../components/Navbar";
@@ -11,6 +11,7 @@ function ProblemsPage() {
   const problems = Object.values(PROBLEMS);
   const [hoveredId, setHoveredId] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [difficulty, setDifficulty] = useState("");
 
   // Scroll to top when page loads
   useEffect(() => {
@@ -24,8 +25,9 @@ function ProblemsPage() {
   
 
   const filteredProblems = problems.filter(p => 
-    p.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    p.category.toLowerCase().includes(searchQuery.toLowerCase())
+    (!difficulty || p.difficulty === difficulty) &&
+    (p.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+      p.category.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   return (
@@ -101,16 +103,26 @@ function ProblemsPage() {
                 </div>
                 
                 <div className="flex items-center gap-2 w-full md:w-auto px-2 pb-2 md:pb-0">
-                    <button className="px-4 py-2 rounded-lg bg-zinc-900 border border-white/5 text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all flex items-center gap-2 cursor-pointer">
-                        <Filter className="w-3 h-3" />
-                        <span>Filter</span>
-                    </button>
+                    <select
+                      aria-label="Filter by difficulty"
+                      value={difficulty}
+                      onChange={(e) => setDifficulty(e.target.value)}
+                      className="px-4 py-2 rounded-lg bg-zinc-900 border border-white/5 text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-800 transition-all cursor-pointer"
+                    >
+                        <option value="">All difficulties</option>
+                        <option>Easy</option>
+                        <option>Medium</option>
+                        <option>Hard</option>
+                    </select>
                 </div>
             </div>
         </div>
 
         {/* Problem List */}
         <div className="grid gap-3">
+            {filteredProblems.length === 0 && (
+              <p className="text-zinc-500 text-sm text-center py-16">No problems match your search.</p>
+            )}
             {filteredProblems.map((problem) => (
               <Link
                 key={problem.id}
