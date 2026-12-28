@@ -1,17 +1,19 @@
-import { Link, useNavigate } from "react-router";
-import { SignInButton, SignedIn, SignedOut, UserButton } from "@clerk/clerk-react";
+import { useEffect } from "react";
+import { Link } from "react-router";
 import {
-  ArrowRightIcon,
   TerminalIcon,
   ArrowRight, Terminal, CheckCircle2, Play
 } from "lucide-react";
+import toast from "react-hot-toast";
+import { signInUrl } from "../api/auth";
 
 function HomePage() {
-  const navigate = useNavigate();
-
-  const handleGetStarted = () => {
-    navigate("/problems");
-  };
+  useEffect(() => {
+    // the backend adds this when Google sign-in was cancelled or failed
+    if (new URLSearchParams(window.location.search).has("signin")) {
+      toast.error("You are not signed in. Please try again.", { id: "signin" });
+    }
+  }, []);
 
   return (
     <div className="min-h-screen bg-[#1e1e1e] text-zinc-400 selection:bg-emerald-500/20 selection:text-emerald-200 font-sans overflow-x-hidden">
@@ -39,28 +41,15 @@ function HomePage() {
             <button className="hidden md:block hover:text-white transition-colors duration-300 cursor-pointer">Solutions</button>
             <div className="h-4 w-px bg-white/10 hidden md:block"></div>
 
-            <SignedOut>
-              <SignInButton mode="modal">
-                <button className="text-zinc-400 hover:text-white transition-colors duration-300 cursor-pointer">
-                  Log In
-                </button>
-              </SignInButton>
-             <SignInButton mode="modal">
-                <button className="bg-white text-black px-6 py-2 rounded-lg hover:bg-zinc-200 transition-all hover:scale-[1.02] active:scale-[0.98] font-semibold tracking-wide shadow-lg shadow-white/5 cursor-pointer">
-                  Start Interview
-                </button>
-             </SignInButton>
-            </SignedOut>
-
-            <SignedIn>
-              <button
-                onClick={handleGetStarted}
-                className="bg-white text-black px-6 py-2 rounded-lg hover:bg-zinc-200 transition-all hover:scale-[1.02] active:scale-[0.98] font-semibold tracking-wide shadow-lg shadow-white/5 cursor-pointer"
-              >
-                Dashboard
-              </button>
-              <UserButton afterSignOutUrl="/" />
-            </SignedIn>
+            <a href={signInUrl()} className="text-zinc-400 hover:text-white transition-colors duration-300">
+              Log In
+            </a>
+            <a
+              href={signInUrl()}
+              className="bg-white text-black px-6 py-2 rounded-lg hover:bg-zinc-200 transition-all hover:scale-[1.02] active:scale-[0.98] font-semibold tracking-wide shadow-lg shadow-white/5"
+            >
+              Start Interview
+            </a>
           </div>
         </div>
       </nav>
@@ -80,24 +69,13 @@ function HomePage() {
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-5 pt-4">
-              <SignedOut>
-               <SignInButton mode="modal">
-                  <button className="h-12 px-8 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-500 transition-all shadow-[0_0_30px_-5px_rgba(16,185,129,0.3)] flex items-center gap-3 group border border-emerald-500/50 cursor-pointer">
-                    <span>Enter Interview Room</span>
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
-               </SignInButton>
-              </SignedOut>
-
-              <SignedIn>
-                <button
-                  onClick={handleGetStarted}
-                  className="h-12 px-8 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-500 transition-all shadow-[0_0_30px_-5px_rgba(16,185,129,0.3)] flex items-center gap-3 group border border-emerald-500/50 cursor-pointer"
-                >
-                  <span>Enter Interview Room</span>
-                  <ArrowRightIcon className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-               </button>
-              </SignedIn>
+              <a
+                href={signInUrl()}
+                className="h-12 px-8 bg-emerald-600 text-white text-sm font-semibold rounded-lg hover:bg-emerald-500 transition-all shadow-[0_0_30px_-5px_rgba(16,185,129,0.3)] flex items-center gap-3 group border border-emerald-500/50"
+              >
+                <span>Enter Interview Room</span>
+                <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+              </a>
             </div>
          </div>
 

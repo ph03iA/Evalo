@@ -4,7 +4,7 @@ import { ENV } from "./lib/env.js"
 import { startKeepAlive } from "./lib/keepAlive.js"
 import { connectDB } from "./lib/db.js"
 import cors from "cors"
-import { clerkMiddleware } from '@clerk/express'
+import authRoutes from "./routes/authRoutes.js"
 import chatRoutes from "./routes/chatRoutes.js"
 import sessionRoutes from "./routes/sessionRoutes.js"
 
@@ -12,6 +12,8 @@ import sessionRoutes from "./routes/sessionRoutes.js"
 const app = express();
 const __dirname = path.resolve();
 
+//Render ends https in front of this server, so ask its header whether the visitor uses https
+app.set("trust proxy", 1);
 
 
 //middleware
@@ -26,10 +28,7 @@ app.get("/health", (req, res) => {
     })
 });
 
-app.use(clerkMiddleware({
-    publishableKey: ENV.CLERK_PUBLISHABLE_KEY,
-    secretKey: ENV.CLERK_SECRET_KEY,
-})); // this will add auth field to rewquest object: req.auth()
+app.use("/api/auth", authRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/sessions", sessionRoutes);
 
@@ -60,6 +59,10 @@ app.use((error, req, res, next) => {
 
 const startServer = async () => {
     try {
+        //with a short secret anyone could guess it and sign in as somebody else
+        if (!ENV.GOOGLE_CLIENT_ID || !ENV.GOOGLE_CLIENT_SECRET || !(ENV.SESSION_SECRET?.length >= 32)) {
+            throw new Error("Sign-in is not set up. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and SESSION_SECRET (32 characters or more) are needed, see the README.");
+        }
         await connectDB();
         app.listen(ENV.PORT, () => {
             console.log("server is running on port " + ENV.PORT);

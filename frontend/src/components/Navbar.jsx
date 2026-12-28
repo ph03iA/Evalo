@@ -1,10 +1,22 @@
 import { Link, useLocation } from "react-router";
-import { Terminal } from "lucide-react";
-import { UserButton } from "@clerk/clerk-react";
+import { LogOut, Terminal } from "lucide-react";
+import toast from "react-hot-toast";
+import { authApi } from "../api/auth";
+import { useUser } from "../hooks/useUser";
 
 function Navbar() {
   const location = useLocation();
+  const { user } = useUser();
   const isActive = (path) => location.pathname === path;
+
+  const handleSignOut = async () => {
+    try {
+      await authApi.signOut();
+      window.location.assign("/"); // a full reload also ends a running call and forgets this person's data
+    } catch {
+      toast.error("Could not sign out. Please try again.");
+    }
+  };
 
   return (
     <nav className="sticky top-0 z-50 w-full border-b border-white/[0.06] bg-[#030303]/80 backdrop-blur-xl">
@@ -56,9 +68,26 @@ function Navbar() {
               Dashboard
             </Link>
 
-            <div className="h-4 w-px bg-white/10" />
+            <div className="hidden sm:block h-4 w-px bg-white/10" />
 
-            <UserButton />
+            {user?.profilePicture && (
+              <img
+                src={user.profilePicture}
+                alt=""
+                title={user.email}
+                referrerPolicy="no-referrer" // Google refuses its pictures to some pages that send one
+                onError={(event) => (event.currentTarget.hidden = true)}
+                className="hidden sm:block w-7 h-7 rounded-full"
+              />
+            )}
+            <button
+              onClick={handleSignOut}
+              title="Sign out"
+              aria-label="Sign out"
+              className="p-2 -m-2 text-zinc-500 hover:text-white transition-colors duration-300 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </div>

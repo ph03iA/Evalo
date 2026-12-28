@@ -1,5 +1,5 @@
-import { useUser } from "@clerk/clerk-react";
 import { ArrowRight } from "lucide-react";
+import { useUser } from "../hooks/useUser";
 
 function WelcomeSection({ onCreateSession }) {
   const { user } = useUser();
@@ -13,7 +13,7 @@ function WelcomeSection({ onCreateSession }) {
         <div className="flex flex-col md:flex-row items-start md:items-end justify-between gap-8 relative z-10">
           <div className="space-y-2">
             <h1 className="text-4xl md:text-5xl font-medium tracking-tighter text-white">
-              Welcome back, <span className="text-zinc-500">{user?.firstName || "Developer"}</span>
+              Welcome back, <span className="text-zinc-500">{user?.name.split(" ")[0]}</span>
             </h1>
             <p className="text-base text-zinc-500 font-light max-w-xl leading-relaxed">
               Your command center for technical interviews.

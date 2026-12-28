@@ -1,7 +1,7 @@
-import { useUser } from "@clerk/clerk-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useEndSession, useJoinSession, useSessionById } from "../hooks/useSessions";
+import { useUser } from "../hooks/useUser";
 import { PROBLEMS } from "../data/problems";
 import { executeCode } from "../lib/piston";
 import Navbar from "../components/Navbar";
@@ -31,12 +31,8 @@ function SessionPage() {
     const { isPending: isJoiningSession, mutate: joinSession } = joinSessionMutation;
 
     const session = sessionData?.session;
-    const isHost = session?.host?.clerkId === user?.id;
-    const isParticipant = session?.participant?.clerkId === user?.id;
-    const currentUserName = useMemo(
-        () => user?.fullName || user?.username || user?.firstName || user?.primaryEmailAddress?.emailAddress || "User",
-        [user?.firstName, user?.fullName, user?.primaryEmailAddress?.emailAddress, user?.username]
-    );
+    const isHost = session?.host?._id === user?._id;
+    const isParticipant = session?.participant?._id === user?._id;
 
     const { call, channel, chatClient, isInitializingCall, streamClient } = useStreamClient(
         session,
@@ -62,8 +58,8 @@ function SessionPage() {
         channel,
         documentId: session?._id || id,
         starterCodeByLanguage: problemData?.starterCode,
-        userId: user?.id,
-        userName: currentUserName,
+        userId: user?._id,
+        userName: user?.name,
     });
 
     useEffect(() => {

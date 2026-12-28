@@ -7,18 +7,18 @@ const UserSchema = new mongoose.Schema(
         },
         email: {
             type: String,
-            required: true,
-            unique: true
+            required: true
         },
 
         profilePicture: {
             type: String,
             default: ""
         },
-        clerkId: {
-            type:String,
-            required:true,
-            unique:true
+        // sparse: accounts from before Google sign-in have none until they sign in again
+        googleId: {
+            type: String,
+            unique: true,
+            sparse: true
         }
     },
     { timestamps: true } //createdAt, updatedAt
