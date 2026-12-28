@@ -1,3 +1,4 @@
+import compression from "compression"
 import express from "express"
 import path from "path"
 import { ENV } from "./lib/env.js"
@@ -18,6 +19,7 @@ app.set("trust proxy", 1);
 
 
 //middleware
+app.use(compression()); // the editor alone is about 5 MB without it
 app.use(express.json());
 //credentials:true means?? => server allows browser to include cookies on req
 app.use(cors({ origin: ENV.CLIENT_URL, credentials: true }));
