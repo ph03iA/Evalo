@@ -1,23 +1,70 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SharedCode, diffRange, mergeCode } from "../src/lib/codeSync.js";
+import * as Y from "yjs";
+import { SharedCode, diffRange } from "../src/lib/codeSync.js";
 
-const STARTER = "one\ntwo\nthree\n";
-const twoPeople = () => {
-  const ann = new SharedCode("a");
-  const bob = new SharedCode("b");
-  ann.load(STARTER);
-  bob.load(STARTER);
-  return [ann, bob];
-};
-// both sides send what they have until nobody has anything new
-const settle = (ann, bob) => {
-  while (ann.unsent || bob.unsent) {
-    const fromAnn = ann.unsent && ann.publish();
-    const fromBob = bob.unsent && bob.publish();
-    if (fromAnn) bob.receive(fromAnn);
-    if (fromBob) ann.receive(fromBob);
+const STARTER = { javascript: "one\ntwo\nthree\n", python: "pass\n" };
+
+// The rules of lib/live.js and of the server, with queues in place of the network.
+const createSession = (names) => {
+  const people = {};
+  let server = new Y.Doc();
+
+  const goOffline = (person) => Object.assign(person, { isOnline: false, toServer: [], fromServer: [] });
+  const connect = (person) => {
+    goOffline(person);
+    person.isOnline = true;
+    Y.applyUpdate(person.shared, Y.encodeStateAsUpdate(server), "server");
+    person.toServer.push(Y.encodeStateAsUpdate(person.shared));
+  };
+  const send = (person) => {
+    const change = person.toServer.shift();
+    if (!change) return;
+    Y.applyUpdate(server, change);
+    for (const other of Object.values(people)) if (other !== person && other.isOnline) other.fromServer.push(change);
+  };
+  const deliver = (person) => {
+    const change = person.fromServer.shift();
+    if (change) Y.applyUpdate(person.shared, change, "server");
+  };
+
+  for (const name of names) {
+    const person = { shared: new Y.Doc(), typed: "" };
+    person.code = new SharedCode(person.shared, STARTER);
+    person.shared.on("update", (change, origin) => {
+      if (origin !== "server" && person.isOnline) person.toServer.push(change);
+    });
+    people[name] = person;
+    connect(person);
   }
+  return {
+    ...people,
+    goOffline,
+    connect,
+    send,
+    deliver,
+    restartServer() {
+      server = new Y.Doc();
+      Object.values(people).forEach(goOffline);
+    },
+    /** Everybody is online again and all messages have arrived. Returns the code that everybody sees. */
+    settle() {
+      for (const person of Object.values(people)) if (!person.isOnline) connect(person);
+      while (Object.values(people).some(({ toServer, fromServer }) => toServer.length + fromServer.length)) {
+        Object.values(people).forEach(send);
+        Object.values(people).forEach(deliver);
+      }
+      const [first, ...others] = Object.values(people).map(({ code }) => code);
+      for (const other of others) assert.deepEqual([other.text, other.language], [first.text, first.language]);
+      return first.text;
+    },
+  };
+};
+const type = (person, line, letter) => {
+  const lines = person.code.text.split("\n");
+  lines[line] += letter;
+  person.typed += letter;
+  person.code.edit(lines.join("\n"));
 };
 
 test("only the part that differs is replaced, and an emoji is never cut in half", () => {
@@ -26,63 +73,63 @@ test("only the part that differs is replaced, and an emoji is never cut in half"
   assert.deepEqual(diffRange("x😀y", "x😁y"), { start: 1, end: 3, text: "😁" });
 });
 
-test("edits in different places are both kept, on the same spot theirs wins", () => {
-  assert.equal(mergeCode(STARTER, "ONE\ntwo\nthree\n", "one\ntwo\nthree four\n"), "ONE\ntwo\nthree four\n");
-  assert.equal(mergeCode(STARTER, "one\ntwo\nthree four\n", "ONE!\ntwo\nthree\n"), "ONE!\ntwo\nthree four\n");
-  assert.equal(mergeCode(STARTER, "one\nMINE\nthree\n", "one\nTHEIRS\nthree\n"), "one\nTHEIRS\nthree\n");
-});
+test("no letter is lost while both type, connections break and the server restarts", () => {
+  let seed = 7;
+  const random = (limit) => (seed = (seed * 48271) % 2147483647) % limit;
 
-test("both type at the same moment: nothing is lost and both end up equal", () => {
-  const [ann, bob] = twoPeople();
-  ann.edit("ONE\ntwo\nthree\n");
-  bob.edit("one\ntwo\nthree four\n");
-  settle(ann, bob);
-
-  assert.equal(ann.text, "ONE\ntwo\nthree four\n");
-  assert.equal(bob.text, ann.text);
-});
-
-test("a send that failed is sent again and does not double the typing", () => {
-  const [ann, bob] = twoPeople();
-  ann.edit("ONE\ntwo\nthree\n");
-  ann.publish(); // never arrives
-  ann.unsent = true;
-  bob.edit("one\ntwo\nthree four\n");
-  ann.receive(bob.publish());
-  settle(ann, bob);
-
-  assert.equal(ann.text, "ONE\ntwo\nthree four\n");
-  assert.equal(bob.text, ann.text);
-});
-
-test("someone who was away gets the current code, and an old copy never wins", () => {
-  const [ann, bob] = twoPeople();
-  for (const text of ["1", "12", "123"]) {
-    ann.edit(text);
-    ann.publish(); // bob is offline
-  }
-
-  assert.equal(ann.receive(bob.latest), false);
-  assert.equal(ann.isAheadOf(bob.latest), true);
-  assert.equal(bob.receive(ann.latest), true);
-  assert.equal(bob.text, "123");
-});
-
-test("a language switch survives when the other person is typing", () => {
-  for (const switcher of [0, 1]) {
-    const people = twoPeople();
-    people[switcher].edit("print(1)", "python");
-    people[1 - switcher].edit("one\ntwo\nthree four\n");
-    settle(...people);
-
-    assert.deepEqual(people.map((person) => [person.language, person.text]), Array(2).fill(["python", "print(1)"]));
+  for (let run = 0; run < 300; run += 1) {
+    const session = createSession(["ann", "bob"]);
+    const { ann, bob } = session;
+    for (let step = 0; step < 100; step += 1) {
+      const person = random(2) ? ann : bob;
+      const action = random(20);
+      if (action < 7) type(person, person === ann ? 0 : 2, String.fromCharCode(97 + random(26)));
+      else if (action < 12) session.send(person);
+      else if (action < 17) session.deliver(person);
+      else if (action < 18) session.goOffline(person);
+      else if (action < 19) session.connect(person);
+      else if (!random(4)) session.restartServer();
+    }
+    assert.equal(session.settle(), `one${ann.typed}\ntwo\nthree${bob.typed}\n`);
   }
 });
 
-test("a broken event is ignored", () => {
-  const [ann] = twoPeople();
-  assert.equal(ann.receive({ type: "evalo_code_change" }), false);
-  assert.equal(ann.receive({ code: { text: "x" }, version: 9, writer: "b" }), false);
-  assert.equal(ann.receive({ code: "x", version: "9", writer: "b" }), false);
-  assert.equal(ann.text, STARTER);
+test("both type in the same line at the same moment: all letters stay", () => {
+  const session = createSession(["ann", "bob"]);
+  for (const letter of "abc") type(session.ann, 0, letter);
+  for (const letter of "XYZ") type(session.bob, 0, letter);
+
+  const [line, ...others] = session.settle().split("\n");
+  assert.equal(line.replace(/[A-Z]/g, ""), "oneabc");
+  assert.equal(line.replace(/[a-z]/g, ""), "XYZ");
+  assert.deepEqual(others, ["two", "three", ""]);
+});
+
+test("a reset brings the starter code back once, even when both press it at the same moment", () => {
+  const session = createSession(["ann", "bob"]);
+  type(session.ann, 0, "!");
+  session.settle();
+  session.ann.code.reset();
+  session.bob.code.reset();
+  assert.equal(session.settle(), STARTER.javascript);
+
+  type(session.ann, 0, "a");
+  type(session.bob, 2, "b");
+  assert.equal(session.settle(), "onea\ntwo\nthreeb\n");
+});
+
+test("a language switch reaches the other person and keeps the code of the old language", () => {
+  const session = createSession(["ann", "bob"]);
+  type(session.ann, 0, "!");
+  session.bob.code.changeLanguage("python");
+  assert.equal(session.settle(), STARTER.python);
+
+  session.ann.code.changeLanguage("javascript");
+  assert.equal(session.settle(), "one!\ntwo\nthree\n");
+});
+
+test("a language that does not exist is ignored", () => {
+  const session = createSession(["ann", "bob"]);
+  session.bob.code.changeLanguage("toString");
+  assert.equal(session.settle(), STARTER.javascript);
 });

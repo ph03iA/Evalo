@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useNavigate, useParams } from "react-router";
 import { useEndSession, useJoinSession, useSessionById } from "../hooks/useSessions";
 import { useUser } from "../hooks/useUser";
 import { PROBLEMS } from "../data/problems";
 import { executeCode } from "../lib/executeCode";
+import { LiveSession } from "../lib/live";
 import Navbar from "../components/Navbar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { getDifficultyColor } from "../lib/utils";
@@ -14,6 +15,7 @@ import OutputPanel from "../components/OutputPanel";
 
 import useStreamClient from "../hooks/useStreamClient";
 import useCollaborativeCode from "../hooks/useCollaborativeCode";
+import { useLiveConnection } from "../hooks/useLiveConnection";
 import { StreamCall, StreamVideo } from "@stream-io/video-react-sdk";
 import VideoCallUI from "../components/VideoCallUI";
 
@@ -42,6 +44,8 @@ function SessionPage() {
         isParticipant
     );
 
+    const live = useMemo(() => new LiveSession(id), [id]);
+
     const problemData = session?.problem
         ? Object.values(PROBLEMS).find((p) => p.title === session.problem)
         : null;
@@ -56,12 +60,13 @@ function SessionPage() {
         resetCode,
         selectedLanguage,
     } = useCollaborativeCode({
-        channel,
-        documentId: session?._id || id,
+        live,
         starterCodeByLanguage: problemData?.starterCode,
         userId: user?._id,
-        userName: user?.name,
     });
+
+    // after the code sync, which must not miss the first message
+    useLiveConnection(live, session?.status === "active" && (isHost || isParticipant), refetch);
 
     useEffect(() => {
         if (!session || !user || loadingSession) return;

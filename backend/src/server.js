@@ -3,6 +3,7 @@ import express from "express"
 import path from "path"
 import { ENV } from "./lib/env.js"
 import { startKeepAlive } from "./lib/keepAlive.js"
+import { startLive } from "./lib/live.js"
 import { connectDB } from "./lib/db.js"
 import cors from "cors"
 import authRoutes from "./routes/authRoutes.js"
@@ -68,11 +69,12 @@ const startServer = async () => {
             throw new Error("Sign-in is not set up. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and SESSION_SECRET (32 characters or more) are needed, see the README.");
         }
         await connectDB();
-        app.listen(ENV.PORT, (error) => {
+        const server = app.listen(ENV.PORT, (error) => {
             if (error) throw error; // express 5 reports a taken port here
             console.log("server is running on port " + ENV.PORT);
             startKeepAlive();
         });
+        startLive(server);
     }
     catch (error) {
         console.error("Error strating the server", error);

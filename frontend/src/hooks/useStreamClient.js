@@ -28,7 +28,7 @@ function useStreamClient(session, loadingSession, isHost, isParticipant) {
 
     const credentials = closing.then(sessionApi.getStreamToken);
 
-    // Video and chat connect side by side and fail on their own: blocked video must not stop the code sync.
+    // Video and chat connect side by side and fail on their own: blocked video must not stop the chat.
     const connect = async (failureMessage, start) => {
       try {
         const { token, userId, userName, userImage } = await credentials;
@@ -53,7 +53,7 @@ function useStreamClient(session, loadingSession, isHost, isParticipant) {
       if (!isCancelled) setIsInitializingCall(false);
     });
 
-    connect("Code sync and chat are not connected. Refresh the page to try again.", async (user, token) => {
+    connect("Chat is not connected. Refresh the page to try again.", async (user, token) => {
       chatClientInstance = StreamChat.getInstance(import.meta.env.VITE_STREAM_API_KEY);
       await chatClientInstance.connectUser(user, token);
       if (isCancelled) return;
