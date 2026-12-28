@@ -161,14 +161,14 @@ evalo/
 
 1. Log in to your account
 2. Navigate to the Dashboard
-3. Click "Create Session"
-4. Select a coding problem
+3. Click "New session"
+4. Choose a problem and click "Create session"
 5. Click "Copy invite link" and send the link to the candidate
 
 ### Joining a Session
 
-1. Click on an active session from the dashboard
-2. Or use the session link provided by the host
+1. Open the link you got from the host
+2. Or click "Join" next to an open session on the dashboard
 3. The editor will automatically sync with other participants
 
 ### Running Code
