@@ -1,14 +1,16 @@
 import axiosInstance from "./axios";
+import { runInBrowser } from "./runInBrowser";
 
 /**
- * Runs code through our backend, which passes it on to Piston.
+ * Runs JavaScript and Python in this browser. Java goes through our backend to Piston.
  * @param {string} language - programming language
  * @param {string} code - source code to execute
  * @returns {Promise<{success:boolean, output?:string, error?: string}>}
  */
 export async function executeCode(language, code) {
   try {
-    const { data: run } = await axiosInstance.post("/execute", { language, code });
+    const run =
+      language === "java" ? (await axiosInstance.post("/execute", { language, code })).data : await runInBrowser(language, code);
 
     // The exit code decides: a stopped program has none, and printing to stderr alone is not a failure.
     if (run.code === 0) return { success: true, output: run.stdout || "No output", error: run.stderr };
