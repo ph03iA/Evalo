@@ -6,6 +6,7 @@ import { connectDB } from "./lib/db.js"
 import cors from "cors"
 import authRoutes from "./routes/authRoutes.js"
 import chatRoutes from "./routes/chatRoutes.js"
+import executeRoutes from "./routes/executeRoutes.js"
 import sessionRoutes from "./routes/sessionRoutes.js"
 
 
@@ -30,6 +31,7 @@ app.get("/health", (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/execute", executeRoutes);
 app.use("/api/sessions", sessionRoutes);
 
 

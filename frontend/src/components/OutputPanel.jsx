@@ -32,10 +32,10 @@ function OutputPanel({ output }) {
             </div>
         ) : (
             <div className="space-y-3 font-mono text-sm">
-                {!output.success && output.error && (
-                    <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400">
+                {output.error && (
+                    <pre className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 whitespace-pre-wrap">
                         {output.error}
-                    </div>
+                    </pre>
                 )}
                 
                 {output.output && (

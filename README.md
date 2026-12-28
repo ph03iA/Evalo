@@ -45,7 +45,7 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 - MongoDB database
 - Google OAuth client (for signing in, see [Google Sign-In](#google-sign-in))
 - Stream.io account (for video calls)
-- Piston API access (for code execution)
+- Your own Piston server (for code execution, see [Code Execution](#code-execution))
 
 ### Installation
 
@@ -87,6 +87,9 @@ Evalo is a modern platform for conducting technical interviews with real-time co
    # Stream.io Configuration
    STREAM_API_KEY=your_stream_api_key
    STREAM_API_SECRET=your_stream_api_secret
+   
+   # Code execution
+   PISTON_URL=http://localhost:2000/api/v2
    ```
 
    Create a `.env` file in the `frontend` directory:
@@ -196,7 +199,20 @@ The app asks Google for the name, email address and picture only. That is why an
 
 ### Code Execution
 
-The application uses Piston API for code execution. Make sure your Piston API endpoint is configured correctly in `frontend/src/lib/piston.js`.
+Code runs on [Piston](https://github.com/engineer-man/piston). The browser asks the backend, and the backend asks the Piston server in `PISTON_URL`. The public Piston API has been closed since February 15, 2026, so you need your own. Until `PISTON_URL` is set, the Run button says that running code is not set up.
+
+On a Linux machine with Docker (cgroup v2):
+
+```bash
+docker run --privileged -v $PWD:'/piston' -dit -p 127.0.0.1:2000:2000 --name piston_api ghcr.io/engineer-man/piston
+
+# the three languages, in exactly the versions that backend/src/controllers/executeController.js asks for
+for package in '"node","version":"18.15.0"' '"python","version":"3.10.0"' '"java","version":"15.0.2"'; do
+  curl -X POST http://localhost:2000/api/v2/packages -H "Content-Type: application/json" -d "{\"language\":$package}"
+done
+```
+
+Piston has no login, so the command above opens it to the same machine only. If the backend runs somewhere else, let only the backend reach port 2000, never the whole internet.
 
 ### Video Calls
 
@@ -224,6 +240,9 @@ MongoDB is used for storing sessions and user data. Ensure your MongoDB connecti
 
 ### Chat
 - `GET /api/chat/token` - Get Stream.io token for chat
+
+### Code execution
+- `POST /api/execute` - Run code (`language` and `code`), returns `stdout`, `stderr`, `code` and `signal`
 
 ## 🚢 Deployment
 
