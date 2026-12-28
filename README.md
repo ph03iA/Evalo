@@ -16,7 +16,6 @@ Evalo is a modern platform for conducting technical interviews with real-time co
   - JavaScript
   - Python
   - Java
-  - And more...
 - **Real-Time Output**: Get instant feedback on code execution
 - **Syntax Highlighting**: Powered by Monaco Editor with full IDE-like features
 
@@ -40,8 +39,8 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 
 ### Prerequisites
 
-- Node.js (v18 or higher)
-- npm or yarn
+- Node.js (v20.19 or higher, or v22.12 or higher)
+- npm (not 11.6.2: it writes a `frontend/package-lock.json` that `npm ci` and the Docker build refuse; `npm install -g npm@11` updates it)
 - MongoDB database
 - Google OAuth client (for signing in, see [Google Sign-In](#google-sign-in))
 - Stream.io account (for video calls)
@@ -52,14 +51,11 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 1. **Clone the repository**
    ```bash
    git clone https://github.com/ph03iA/Evalo.git
-   cd evalo
+   cd Evalo
    ```
 
 2. **Install dependencies**
    ```bash
-   # Install root dependencies
-   npm install
-
    # Install backend dependencies
    cd backend
    npm install
@@ -76,7 +72,6 @@ Evalo is a modern platform for conducting technical interviews with real-time co
    PORT=3000
    DB_URL=your_mongodb_connection_string
    CLIENT_URL=http://localhost:5173
-   VITE_API_URL=http://localhost:3000/api
    
    # Google sign-in
    GOOGLE_CLIENT_ID=your_google_client_id
@@ -114,6 +109,10 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 
 5. **Open your browser**
    Navigate to `http://localhost:5173` to access the application.
+
+### Tests
+
+Run `npm test` in `backend` and in `frontend`. The tests need no database, keys or network.
 
 ## 📁 Project Structure
 
@@ -259,6 +258,15 @@ KEEP_ALIVE_INTERVAL_MS=600000
 ```
 
 Set `KEEP_ALIVE_ENABLED=false` to turn it off. Keeping a free service warm consumes free instance hours, so a paid Render instance is still the better option for production traffic.
+
+### Docker
+
+```bash
+cp .env.docker.example .env.docker   # then fill it in
+docker compose --env-file .env.docker up --build
+```
+
+The app runs on `http://localhost:3000`. Do not leave out `--env-file`: the `VITE_` values are built into the page.
 
 ### Build for Production
 
