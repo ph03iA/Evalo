@@ -1,4 +1,4 @@
-function StatsCards({ activeSessionsCount, recentSessionsCount }) {
+function StatsCards({ activeSessionsCount, finishedSessionsCount }) {
     return (
       <div className="lg:col-span-1 grid grid-cols-2 lg:grid-cols-1 gap-4 h-full content-start">
         {/* Active Count */}
@@ -25,8 +25,8 @@ function StatsCards({ activeSessionsCount, recentSessionsCount }) {
               <span className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Total</span>
             </div>
             <div>
-              <div className="text-5xl font-medium text-zinc-200 tracking-tighter">{recentSessionsCount}</div>
-              <div className="text-xs text-zinc-600 mt-2 font-medium">Lifetime sessions created</div>
+              <div className="text-5xl font-medium text-zinc-200 tracking-tighter">{finishedSessionsCount}</div>
+              <div className="text-xs text-zinc-600 mt-2 font-medium">Sessions you finished</div>
             </div>
           </div>
         </div>
