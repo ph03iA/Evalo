@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 /** The chat of a session: a list in the document that both people share. */
 export function useChat(live, userId) {
   const [messages, setMessages] = useState([]);
-  const [isOpen, setIsOpen] = useState(false);
   const [seen, setSeen] = useState(0);
 
   useEffect(() => {
@@ -20,11 +19,8 @@ export function useChat(live, userId) {
     (text) => live.shared.getArray("chat").push([{ from: userId, text, at: Date.now() }]),
     [live, userId]
   );
-  const toggle = () => {
-    setSeen(messages.length);
-    setIsOpen(!isOpen);
-  };
-  const unread = isOpen ? 0 : messages.slice(seen).filter(({ from }) => from !== userId).length;
+  const markSeen = () => setSeen(messages.length);
+  const unread = messages.slice(seen).filter(({ from }) => from !== userId).length;
 
-  return { messages, send, isOpen, toggle, unread };
+  return { messages, send, markSeen, unread };
 }

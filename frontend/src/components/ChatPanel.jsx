@@ -1,4 +1,4 @@
-import { SendIcon, XIcon } from "lucide-react";
+import { SendIcon } from "lucide-react";
 import { useState } from "react";
 
 const MAX_LENGTH = 4000;
@@ -29,35 +29,25 @@ function ChatPanel({ chat, people, userId }) {
   };
 
   return (
-    <section
-      aria-label="Session chat"
-      className="w-80 shrink-0 flex flex-col rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800"
-    >
-      <div className="bg-zinc-950 p-3 border-b border-zinc-800 flex items-center justify-between">
-        <h3 className="font-semibold text-zinc-200">Session Chat</h3>
-        <button
-          onClick={chat.toggle}
-          className="text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
-          title="Close chat"
-        >
-          <XIcon className="w-5 h-5" />
-        </button>
-      </div>
+    <section aria-label="Chat" className="flex h-full flex-col">
+      <h2 className="flex h-10 shrink-0 items-center border-b border-base-300 px-4 text-sm font-semibold max-md:hidden">Chat</h2>
 
       {/* reversed, so the browser keeps the newest message in view */}
-      <div className="flex-1 overflow-y-auto flex flex-col-reverse">
-        <div role="log" className="p-3 space-y-3">
-          {chat.messages.length === 0 && <p className="text-center text-sm text-zinc-500">No messages yet</p>}
+      <div tabIndex={0} className="flex flex-1 flex-col-reverse overflow-y-auto">
+        <div role="log" className="space-y-3 p-4 text-sm">
+          {chat.messages.length === 0 && (
+            <p className="text-base-content/70">No messages yet. The chat is deleted when the session ends.</p>
+          )}
           {chat.messages.map(({ from, text, at }, index) => {
             const isMine = from === userId;
             return (
               <div key={index} className={`flex flex-col ${isMine ? "items-end" : "items-start"}`}>
-                <span className="text-xs text-zinc-500 mb-1">
+                <span className="mb-1 text-xs text-base-content/70">
                   {isMine ? "You" : people.find((person) => person?._id === from)?.name}, {timeOf(at)}
                 </span>
                 <p
-                  className={`max-w-full px-3 py-2 rounded-lg text-sm whitespace-pre-wrap wrap-anywhere ${
-                    isMine ? "bg-emerald-500/20 text-emerald-100" : "bg-zinc-800 text-zinc-200"
+                  className={`max-w-full rounded-field px-3 py-2 whitespace-pre-wrap wrap-anywhere ${
+                    isMine ? "bg-accent/15" : "bg-secondary/20"
                   }`}
                 >
                   {withLinks(text)}
@@ -73,7 +63,7 @@ function ChatPanel({ chat, people, userId }) {
           event.preventDefault();
           send();
         }}
-        className="p-3 border-t border-zinc-800 flex items-end gap-2"
+        className="flex shrink-0 items-end gap-2 border-t border-base-300 p-2"
       >
         <textarea
           value={draft}
@@ -84,20 +74,14 @@ function ChatPanel({ chat, people, userId }) {
             event.preventDefault();
             send();
           }}
-          autoFocus
           rows={1}
           maxLength={MAX_LENGTH}
           aria-label="Message"
           placeholder="Write a message"
-          className="flex-1 min-w-0 max-h-32 field-sizing-content resize-none px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-emerald-500/50"
+          className="textarea field-sizing-content max-h-32 min-h-(--size) min-w-0 flex-1 resize-none [--size:calc(var(--size-field)*10)]"
         />
-        <button
-          type="submit"
-          disabled={!draft.trim()}
-          className="p-2.5 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          title="Send"
-        >
-          <SendIcon className="w-4 h-4" />
+        <button type="submit" disabled={!draft.trim()} className="btn btn-square btn-primary" title="Send">
+          <SendIcon className="size-4" />
         </button>
       </form>
     </section>

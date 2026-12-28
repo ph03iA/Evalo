@@ -7,17 +7,28 @@ import { PROBLEMS } from "../data/problems";
 import { executeCode } from "../lib/executeCode";
 import { LiveSession } from "../lib/live";
 import Navbar from "../components/Navbar";
-import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
-import { getDifficultyColor } from "../lib/utils";
-import { LinkIcon, Loader2Icon, LogOutIcon, MessageSquareIcon, UsersIcon } from "lucide-react";
+import { Panel, PanelGroup } from "react-resizable-panels";
+import Avatar from "../components/Avatar";
 import ChatPanel from "../components/ChatPanel";
+import Choice from "../components/Choice";
 import CodeEditorPanel from "../components/CodeEditorPanel";
+import Dialog from "../components/Dialog";
 import OutputPanel from "../components/OutputPanel";
+import ProblemDescription from "../components/ProblemDescription";
+import ResizeHandle from "../components/ResizeHandle";
 import VideoCall from "../components/VideoCall";
 
 import { useChat } from "../hooks/useChat";
 import useCollaborativeCode from "../hooks/useCollaborativeCode";
 import { useLiveConnection } from "../hooks/useLiveConnection";
+import { useTitle } from "../hooks/useTitle";
+
+const WORK = [
+    { value: "problem", label: "Problem" },
+    { value: "code", label: "Code" },
+];
+const hideUnless = (isShown, className) => (isShown ? "" : className);
+const SIDE_SIZE = window.innerWidth < 1024 ? 36 : 28; // percent for call and chat, which need about 290px on a tablet too
 
 function SessionPage() {
     const navigate = useNavigate();
@@ -26,6 +37,10 @@ function SessionPage() {
     const [output, setOutput] = useState(null);
     const [isRunning, setIsRunning] = useState(false);
     const autoJoinSessionIdRef = useRef(null);
+    const endDialog = useRef(null);
+    // Everything stays on the page all the time, and CSS hides what has no room. So neither the call nor the editor ever restarts.
+    const [view, setView] = useState("call"); // what a phone shows: problem, code, call or chat
+    const [work, setWork] = useState("problem"); // problem or code, where there is no room for both
 
     const { data: sessionData, isLoading: loadingSession, isLoadingError, error, refetch } = useSessionById(id);
 
@@ -34,6 +49,7 @@ function SessionPage() {
     const { mutate: joinSession } = joinSessionMutation;
 
     const session = sessionData?.session;
+    useTitle(session?.problem);
     const isHost = session?.host?._id === user?._id;
     const isParticipant = session?.participant?._id === user?._id;
     const isMember = session?.status === "active" && (isHost || isParticipant);
@@ -107,226 +123,128 @@ function SessionPage() {
         setIsRunning(false);
     }, [getCode, selectedLanguage]);
 
-    const handleCopyInviteLink = async () => {
-        try {
-            await navigator.clipboard.writeText(window.location.href);
-            toast.success("Invite link copied!");
-        } catch {
-            toast.error("Could not copy. Please copy the address of this page instead.");
-        }
-    };
+    const handleEndSession = () => endSessionMutation.mutate(id, { onSuccess: () => navigate("/dashboard") });
 
-    const handleEndSession = useCallback(() => {
-        if (confirm("Are you sure you want to end this session? All participants will be notified.")) {
-            endSessionMutation.mutate(id, { onSuccess: () => navigate("/dashboard") });
-        }
-    }, [endSessionMutation, id, navigate]);
+    const changeView = (next) => {
+        if (view === "chat") chat.markSeen();
+        setView(next);
+        if (WORK.some(({ value }) => value === next)) setWork(next);
+    };
+    const isWork = view === work;
 
     return (
-        <div className="h-screen bg-[#030303] flex flex-col overflow-hidden">
-            <Navbar />
+        <div className="flex h-dvh flex-col">
+            <Navbar>
+                <Choice
+                    name="View"
+                    options={[
+                        ...WORK,
+                        { value: "call", label: "Call" },
+                        { value: "chat", label: chat.unread && view !== "chat" ? `Chat (${chat.unread} new)` : "Chat" },
+                    ]}
+                    value={view}
+                    onChange={changeView}
+                    className="order-last w-full md:hidden"
+                />
+                <Choice name="Left side" options={WORK} value={work} onChange={changeView} className="max-md:hidden xl:hidden" />
 
-            <div className="flex-1 overflow-hidden p-2">
+                <div className="ml-auto flex items-center gap-3">
+                    <p aria-live="polite" className="sr-only">
+                        {people.length > 1 ? `${people.length} participants` : "1 participant"}
+                    </p>
+                    <div className="flex -space-x-1.5">
+                        {[session?.host, session?.participant].filter(Boolean).map((person) => {
+                            const isHere = people.some(({ id }) => id === person._id);
+                            return (
+                                <span
+                                    key={person._id}
+                                    title={`${person.name} is ${isHere ? "here" : "away"}`}
+                                    className={`rounded-full ring-2 ring-base-100 ${hideUnless(isHere, "opacity-40 grayscale")}`}
+                                >
+                                    <Avatar person={person} />
+                                </span>
+                            );
+                        })}
+                    </div>
+                    {isHost && session.status === "active" && (
+                        <button
+                            onClick={() => endDialog.current.showModal()}
+                            disabled={endSessionMutation.isPending}
+                            className="btn btn-soft text-sm btn-error btn-sm"
+                        >
+                            End session
+                        </button>
+                    )}
+                </div>
+            </Navbar>
+
+            <main className="min-h-0 flex-1">
                 <PanelGroup direction="horizontal">
-                    {/* LEFT PANEL - CODE EDITOR & PROBLEM DETAILS */}
-                    <Panel defaultSize={50} minSize={30}>
-                        <PanelGroup direction="vertical">
-                            {/* PROBLEM DESCRIPTION PANEL */}
-                            <Panel defaultSize={50} minSize={20}>
-                                <div className="h-full overflow-hidden p-1">
-                                    <div className="h-full flex flex-col bg-[#0a0a0a] text-zinc-400 relative rounded-xl overflow-hidden border border-zinc-800">
-                                        {/* Header */}
-                                        <div className="p-6 border-b border-white/5 bg-[#0a0a0a]/90 backdrop-blur-sm sticky top-0 z-10">
-                                            <div className="flex items-center justify-between mb-4">
-                                                <div className="flex items-center gap-3">
-                                                    <div className={`px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${getDifficultyColor(session?.difficulty)}`}>
-                                                        {session?.difficulty || "Easy"}
-                                                    </div>
-                                                    {problemData?.category && (
-                                                        <span className="text-zinc-500 text-xs font-medium uppercase tracking-wider">
-                                                            {problemData.category}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-3">
-                                                    {isHost && session?.status === "active" && (
-                                                        <button
-                                                            onClick={handleEndSession}
-                                                            disabled={endSessionMutation.isPending}
-                                                            className="h-10 px-6 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-500 transition-all shadow-[0_0_50px_-12px_rgba(239,68,68,0.4)] flex items-center gap-2 group border border-red-500/50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                                        >
-                                                            {endSessionMutation.isPending ? (
-                                                                <Loader2Icon className="w-4 h-4 animate-spin" />
-                                                            ) : (
-                                                                <LogOutIcon className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-                                                            )}
-                                                            <span>End Session</span>
-                                                        </button>
-                                                    )}
-                                                    {session?.status === "completed" && (
-                                                        <span className="px-2.5 py-0.5 bg-zinc-800 text-zinc-400 rounded text-[10px] uppercase tracking-wider">Completed</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <h1 className="text-2xl font-bold text-white mb-2 tracking-tight">
-                                                {session?.problem || "Loading..."}
-                                            </h1>
-                                            <p className="text-zinc-500 text-sm">
-                                                Host: <span className="text-zinc-300">{session?.host?.name || "Loading..."}</span> •{" "}
-                                                <span className="text-emerald-400">{session?.participant ? 2 : 1}/2</span> participants
-                                                {isHost && session?.status === "active" && (
-                                                    <button
-                                                        onClick={handleCopyInviteLink}
-                                                        className="ml-3 px-3 py-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-colors cursor-pointer"
-                                                    >
-                                                        <LinkIcon className="w-3.5 h-3.5" />
-                                                        Copy invite link
-                                                    </button>
-                                                )}
-                                            </p>
-                                        </div>
-
-                                        {/* Content */}
-                                        <div className="flex-1 overflow-y-auto p-6 space-y-8">
-                                            {/* Description Text */}
-                                            {problemData?.description && (
-                                                <div>
-                                                    <div className="text-white font-semibold mb-3 text-lg">Description</div>
-                                                    <p className="text-zinc-400 leading-relaxed text-sm">{problemData.description.text}</p>
-                                                    {problemData.description.notes?.length > 0 && (
-                                                        <div className="mt-4 space-y-2">
-                                                            {problemData.description.notes.map((note, idx) => (
-                                                                <div key={idx} className="flex gap-2 text-zinc-400 text-sm">
-                                                                    <span className="text-emerald-500 mt-1.5 h-1.5 w-1.5 rounded-full shrink-0 bg-emerald-500" />
-                                                                    <span>{note}</span>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-
-                                            {/* Examples */}
-                                            {problemData?.examples && problemData.examples.length > 0 && (
-                                                <div>
-                                                    <div className="text-white font-semibold mb-4 text-lg">Examples</div>
-                                                    <div className="space-y-4">
-                                                        {problemData.examples.map((example, index) => (
-                                                            <div key={index} className="rounded-xl border border-white/5 bg-[#030303]/50 overflow-hidden group hover:border-white/10 transition-colors">
-                                                                <div className="px-4 py-2 border-b border-white/5 bg-white/5 flex items-center justify-between">
-                                                                    <span className="text-xs font-bold text-zinc-500 uppercase tracking-wider">Example {index + 1}</span>
-                                                                </div>
-                                                                <div className="p-4 space-y-3 font-mono text-sm">
-                                                                    <div className="grid grid-cols-[60px_1fr] gap-2">
-                                                                        <span className="text-zinc-500 select-none">Input:</span>
-                                                                        <span className="text-zinc-200">{example.input}</span>
-                                                                    </div>
-                                                                    <div className="grid grid-cols-[60px_1fr] gap-2">
-                                                                        <span className="text-zinc-500 select-none">Output:</span>
-                                                                        <span className="text-emerald-400">{example.output}</span>
-                                                                    </div>
-                                                                    {example.explanation && (
-                                                                        <div className="grid grid-cols-[60px_1fr] gap-2 pt-2 mt-2 border-t border-dashed border-white/5">
-                                                                            <span className="text-zinc-500 select-none">Note:</span>
-                                                                            <span className="text-zinc-400 font-sans">{example.explanation}</span>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {/* Constraints */}
-                                            {problemData?.constraints && problemData.constraints.length > 0 && (
-                                                <div>
-                                                    <div className="text-white font-semibold mb-3 text-lg">Constraints</div>
-                                                    <ul className="space-y-2">
-                                                        {problemData.constraints.map((constraint, idx) => (
-                                                            <li key={idx} className="flex gap-3 text-sm font-mono text-zinc-400 bg-white/5 p-2 rounded-lg border border-white/5">
-                                                                <span className="text-emerald-500 select-none">•</span>
-                                                                {constraint}
-                                                            </li>
-                                                        ))}
-                                                    </ul>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
+                    <Panel defaultSize={100 - SIDE_SIZE} minSize={40} className={hideUnless(isWork, "max-md:hidden")}>
+                        <PanelGroup direction="horizontal">
+                            <Panel defaultSize={36} minSize={20} className={hideUnless(work === "problem", "max-xl:hidden")}>
+                                {problemData ? (
+                                    <ProblemDescription problem={problemData} />
+                                ) : (
+                                    <h1 className="p-4 font-semibold">{session?.problem}</h1>
+                                )}
                             </Panel>
 
-                            <PanelResizeHandle className="h-1.5 bg-zinc-800 hover:bg-emerald-500 transition-colors cursor-row-resize rounded-full" />
+                            <ResizeHandle className="max-xl:hidden" />
 
-                            <Panel defaultSize={50} minSize={20}>
+                            <Panel defaultSize={64} minSize={30} className={hideUnless(work === "code", "max-xl:hidden")}>
                                 <PanelGroup direction="vertical">
                                     <Panel defaultSize={70} minSize={30}>
-                                        <div className="h-full overflow-hidden p-1">
-                                            <CodeEditorPanel
-                                                selectedLanguage={selectedLanguage}
-                                                code={code}
-                                                isRunning={isRunning}
-                                                onLanguageChange={handleLanguageChange}
-                                                onCodeChange={handleCodeChange}
-                                                onCursorChange={handleCursorChange}
-                                                onRunCode={handleRunCode}
-                                                onReset={handleResetCode}
-                                                remoteCursors={remoteCursors}
-                                            />
-                                        </div>
+                                        <CodeEditorPanel
+                                            selectedLanguage={selectedLanguage}
+                                            code={code}
+                                            isRunning={isRunning}
+                                            onLanguageChange={handleLanguageChange}
+                                            onCodeChange={handleCodeChange}
+                                            onCursorChange={handleCursorChange}
+                                            onRunCode={handleRunCode}
+                                            onReset={handleResetCode}
+                                            remoteCursors={remoteCursors}
+                                        />
                                     </Panel>
 
-                                    <PanelResizeHandle className="h-1.5 bg-zinc-800 hover:bg-emerald-500 transition-colors cursor-row-resize rounded-full" />
+                                    <ResizeHandle />
 
                                     <Panel defaultSize={30} minSize={15}>
-                                        <div className="h-full overflow-hidden p-1">
-                                            <OutputPanel output={output} />
-                                        </div>
+                                        <OutputPanel output={output} isRunning={isRunning} />
                                     </Panel>
                                 </PanelGroup>
                             </Panel>
                         </PanelGroup>
                     </Panel>
 
-                    <PanelResizeHandle className="w-1.5 bg-zinc-800 hover:bg-emerald-500 transition-colors cursor-col-resize rounded-full" />
+                    <ResizeHandle className="max-md:hidden" />
 
-                    {/* RIGHT PANEL - VIDEO CALLS & CHAT */}
-                    <Panel defaultSize={50} minSize={30}>
-                        <div className="h-full bg-zinc-900/30 rounded-xl border border-zinc-800 p-4 flex gap-3">
-                            <div className="flex-1 min-w-0 flex flex-col gap-3">
-                                <div className="flex items-center justify-between gap-2 bg-zinc-900/80 p-3 rounded-xl border border-zinc-800">
-                                    <div className="flex items-center gap-2">
-                                        <UsersIcon className="w-5 h-5 text-emerald-400" />
-                                        <span className="font-medium text-zinc-200">
-                                            {people.length > 1 ? `${people.length} participants` : "1 participant"}
-                                        </span>
-                                    </div>
-                                    <button
-                                        onClick={chat.toggle}
-                                        aria-expanded={chat.isOpen}
-                                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
-                                            chat.isOpen || chat.unread
-                                                ? "bg-emerald-500/20 text-emerald-400"
-                                                : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200"
-                                        }`}
-                                        title={chat.isOpen ? "Hide chat" : "Show chat"}
-                                    >
-                                        <MessageSquareIcon className="w-4 h-4" />
-                                        {chat.unread ? `Chat (${chat.unread} new)` : "Chat"}
-                                    </button>
-                                </div>
-                                <div className="flex-1 min-h-0">
-                                    {isMember && <VideoCall live={live} isHost={isHost} name={otherPerson?.name} />}
-                                </div>
-                            </div>
-                            {chat.isOpen && (
+                    <Panel defaultSize={SIDE_SIZE} minSize={20} className={`md:min-w-72 ${hideUnless(!isWork, "max-md:hidden")}`}>
+                        <PanelGroup direction="vertical">
+                            <Panel defaultSize={50} minSize={30} className={hideUnless(view !== "chat", "max-md:hidden")}>
+                                {isMember && <VideoCall live={live} isHost={isHost} name={otherPerson?.name} />}
+                            </Panel>
+
+                            <ResizeHandle className="max-md:hidden" />
+
+                            <Panel defaultSize={50} minSize={25} className={hideUnless(view === "chat", "max-md:hidden")}>
                                 <ChatPanel chat={chat} people={[session?.host, session?.participant]} userId={user?._id} />
-                            )}
-                        </div>
+                            </Panel>
+                        </PanelGroup>
                     </Panel>
                 </PanelGroup>
-            </div>
+            </main>
+
+            <Dialog ref={endDialog} title="End this session?">
+                <p className="mt-2 text-base-content/70">The call stops, and the code and the chat are deleted for both of you.</p>
+                <form method="dialog" className="modal-action">
+                    <button className="btn btn-ghost">Keep going</button>
+                    <button onClick={handleEndSession} className="btn btn-error">
+                        End session
+                    </button>
+                </form>
+            </Dialog>
         </div>
     );
 }
