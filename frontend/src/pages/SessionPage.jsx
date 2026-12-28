@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import toast from "react-hot-toast";
 import { useNavigate, useParams } from "react-router";
 import { useEndSession, useJoinSession, useSessionById } from "../hooks/useSessions";
 import { useUser } from "../hooks/useUser";
@@ -7,7 +8,7 @@ import { executeCode } from "../lib/piston";
 import Navbar from "../components/Navbar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { getDifficultyColor } from "../lib/utils";
-import { Loader2Icon, LogOutIcon, PhoneOffIcon } from "lucide-react";
+import { LinkIcon, Loader2Icon, LogOutIcon, PhoneOffIcon } from "lucide-react";
 import CodeEditorPanel from "../components/CodeEditorPanel";
 import OutputPanel from "../components/OutputPanel";
 
@@ -24,11 +25,11 @@ function SessionPage() {
     const [isRunning, setIsRunning] = useState(false);
     const autoJoinSessionIdRef = useRef(null);
 
-    const { data: sessionData, isLoading: loadingSession, refetch } = useSessionById(id);
+    const { data: sessionData, isLoading: loadingSession, isLoadingError, error, refetch } = useSessionById(id);
 
     const joinSessionMutation = useJoinSession();
     const endSessionMutation = useEndSession();
-    const { isPending: isJoiningSession, mutate: joinSession } = joinSessionMutation;
+    const { mutate: joinSession } = joinSessionMutation;
 
     const session = sessionData?.session;
     const isHost = session?.host?._id === user?._id;
@@ -66,22 +67,26 @@ function SessionPage() {
         if (!session || !user || loadingSession) return;
         if (isHost || isParticipant) return;
         if (session.status === "completed") return; // Don't try to join completed sessions
-        if (isJoiningSession) return; // Prevent duplicate calls
-        if (autoJoinSessionIdRef.current === id) return;
+        if (autoJoinSessionIdRef.current === id) return; // One try per visit
 
         autoJoinSessionIdRef.current = id;
         joinSession(id, {
             onSuccess: refetch,
-            onError: () => {
-                autoJoinSessionIdRef.current = null;
-            },
+            onError: () => navigate("/dashboard", { replace: true }), // useJoinSession shows the reason
         });
-    }, [session, user, loadingSession, isHost, isParticipant, id, isJoiningSession, joinSession, refetch]);
+    }, [session, user, loadingSession, isHost, isParticipant, id, joinSession, navigate, refetch]);
 
     useEffect(() => {
-        if (!session || loadingSession) return;
-        if (session.status === "completed") navigate("/dashboard");
-    }, [session, loadingSession, navigate]);
+        if (session?.status !== "completed") return;
+        toast("This session has ended.", { id: "session-closed" });
+        navigate("/dashboard", { replace: true });
+    }, [session?.status, navigate]);
+
+    useEffect(() => {
+        if (!isLoadingError) return;
+        toast.error(error.response?.data?.message || "Could not load this session.", { id: "session-closed" });
+        navigate("/dashboard", { replace: true });
+    }, [error, isLoadingError, navigate]);
 
     const handleLanguageChange = useCallback((e) => {
         changeLanguage(e.target.value);
@@ -100,6 +105,15 @@ function SessionPage() {
         setOutput(result);
         setIsRunning(false);
     }, [getCode, selectedLanguage]);
+
+    const handleCopyInviteLink = async () => {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            toast.success("Invite link copied!");
+        } catch {
+            toast.error("Could not copy. Please copy the address of this page instead.");
+        }
+    };
 
     const handleEndSession = useCallback(() => {
         if (confirm("Are you sure you want to end this session? All participants will be notified.")) {
@@ -159,6 +173,15 @@ function SessionPage() {
                                             <p className="text-zinc-500 text-sm">
                                                 Host: <span className="text-zinc-300">{session?.host?.name || "Loading..."}</span> •{" "}
                                                 <span className="text-emerald-400">{session?.participant ? 2 : 1}/2</span> participants
+                                                {isHost && session?.status === "active" && (
+                                                    <button
+                                                        onClick={handleCopyInviteLink}
+                                                        className="ml-3 px-3 py-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-colors cursor-pointer"
+                                                    >
+                                                        <LinkIcon className="w-3.5 h-3.5" />
+                                                        Copy invite link
+                                                    </button>
+                                                )}
                                             </p>
                                         </div>
 
