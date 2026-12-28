@@ -51,7 +51,11 @@ export async function getMyRecentSessions(req, res) {
             $or: [{ host: userId }, { participant: userId }]
         };
         const [sessions, total] = await Promise.all([
-            Session.find(mine).sort({ createdAt: -1 }).limit(20),
+            Session.find(mine)
+                .populate("host", PUBLIC_PROFILE)
+                .populate("participant", PUBLIC_PROFILE)
+                .sort({ createdAt: -1 })
+                .limit(20),
             Session.countDocuments(mine),
         ]);
 
