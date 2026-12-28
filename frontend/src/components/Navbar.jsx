@@ -1,97 +1,88 @@
-import { Link, useLocation } from "react-router";
-import { LogOut, Terminal } from "lucide-react";
+import { Link, NavLink } from "react-router";
+import { LogOut } from "lucide-react";
 import toast from "react-hot-toast";
-import { authApi } from "../api/auth";
+import { authApi, signInUrl } from "../api/auth";
 import { useUser } from "../hooks/useUser";
+import Avatar from "./Avatar";
 
-function Navbar() {
-  const location = useLocation();
+const LINKS = [
+  ["/dashboard", "Dashboard"],
+  ["/problems", "Problems"],
+];
+
+const handleSignOut = async () => {
+  try {
+    await authApi.signOut();
+    window.location.assign("/"); // a full reload also ends a running call and forgets this person's data
+  } catch {
+    toast.error("Could not sign out. Please try again.");
+  }
+};
+
+function UserLinks({ user }) {
+  return (
+    <>
+      <nav className="flex gap-1">
+        {LINKS.map(([to, label]) => (
+          <NavLink
+            key={to}
+            to={to}
+            className="btn btn-ghost btn-sm px-2 text-sm font-medium text-base-content/70 aria-[current=page]:text-base-content sm:px-3"
+          >
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+
+      <button
+        popoverTarget="account"
+        aria-label="Your account"
+        className="btn btn-circle btn-ghost btn-sm ml-auto"
+        style={{ anchorName: "--account" }}
+      >
+        <Avatar person={user} />
+      </button>
+      <div
+        id="account"
+        popover="auto"
+        className="dropdown dropdown-end mt-1 w-64 rounded-box border border-base-300 bg-base-100 p-2 shadow-lg"
+        style={{ positionAnchor: "--account" }}
+      >
+        <p className="truncate px-3 pt-2 font-semibold">{user.name}</p>
+        <p className="truncate px-3 pb-2 text-sm text-base-content/70">{user.email}</p>
+        <button onClick={handleSignOut} className="btn btn-ghost btn-sm w-full justify-start text-sm font-medium">
+          <LogOut className="size-4" />
+          Sign out
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** The bar on top of every page. `children` take the place of the usual links. */
+function Navbar({ children }) {
   const { user } = useUser();
-  const isActive = (path) => location.pathname === path;
-
-  const handleSignOut = async () => {
-    try {
-      await authApi.signOut();
-      window.location.assign("/"); // a full reload also ends a running call and forgets this person's data
-    } catch {
-      toast.error("Could not sign out. Please try again.");
-    }
-  };
 
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-white/[0.06] bg-[#030303]/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="flex h-16 items-center justify-between">
-          
-          {/* LOGO */}
-          <Link
-            to="/"
-            className="group flex items-center gap-3 hover:opacity-80 transition-opacity"
-          >
-             <div className="relative">
-              <div className="absolute inset-0 bg-emerald-500 blur-lg opacity-0 group-hover:opacity-40 transition-opacity duration-500"></div>
-              <div className="relative w-8 h-8 bg-zinc-900 border border-white/10 rounded-lg flex items-center justify-center group-hover:border-emerald-500/50 transition-colors">
-                  <Terminal className="w-4 h-4 text-emerald-500" />
-              </div>
-            </div>
-            <span className="font-bold text-sm text-zinc-100 tracking-wider">
-              EVALO
-            </span>
-          </Link>
-
-          {/* NAVIGATION ITEMS */}
-          <div className="flex items-center gap-6">
-            
-            <Link
-              to="/problems"
-              className={`text-xs font-medium uppercase tracking-widest transition-colors duration-300
-                ${
-                  isActive("/problems")
-                    ? "text-white"
-                    : "text-zinc-500 hover:text-white"
-                }
-              `}
-            >
-              Problems
-            </Link>
-
-            <Link
-              to="/dashboard"
-              className={`text-xs font-medium uppercase tracking-widest transition-colors duration-300
-                ${
-                  isActive("/dashboard")
-                    ? "text-white"
-                    : "text-zinc-500 hover:text-white"
-                }
-              `}
-            >
-              Dashboard
-            </Link>
-
-            <div className="hidden sm:block h-4 w-px bg-white/10" />
-
-            {user?.profilePicture && (
-              <img
-                src={user.profilePicture}
-                alt=""
-                title={user.email}
-                referrerPolicy="no-referrer" // Google refuses its pictures to some pages that send one
-                onError={(event) => (event.currentTarget.hidden = true)}
-                className="hidden sm:block w-7 h-7 rounded-full"
-              />
-            )}
-            <button
-              onClick={handleSignOut}
-              title="Sign out"
-              aria-label="Sign out"
-              className="p-2 -m-2 text-zinc-500 hover:text-white transition-colors duration-300 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-    </nav>
+    <header className="sticky top-0 z-40 flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-base-300 bg-base-100 px-4 py-2 sm:gap-x-6">
+      <Link to="/" className="flex items-center gap-2 text-lg font-bold tracking-tight">
+        {/* the sign of public/logo.svg, in the colors of the page */}
+        <svg aria-hidden="true" viewBox="7 7 18 18" strokeWidth="3" strokeLinecap="round" className="size-6 stroke-current">
+          <path d="M9 8.5v15" className="stroke-accent" />
+          <path d="M14.5 8.5h9m-9 15h9" />
+          <path d="M14.5 16h5.5" className="stroke-secondary" />
+        </svg>
+        <span className="max-[22rem]:sr-only">Evalo</span>
+      </Link>
+      {children ??
+        (user ? (
+          <UserLinks user={user} />
+        ) : (
+          <a href={signInUrl()} className="btn btn-sm ml-auto text-sm">
+            Sign in
+          </a>
+        ))}
+    </header>
   );
 }
 
