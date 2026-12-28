@@ -1,4 +1,5 @@
 import {
+  LinkIcon,
   MaximizeIcon,
   MicIcon,
   MicOffIcon,
@@ -21,9 +22,19 @@ const CONTROLS = [
 ];
 const nameOf = (kind) => CONTROLS.find((control) => control.kind === kind).name;
 const canShareScreen = Boolean(navigator.mediaDevices?.getDisplayMedia); // phones cannot
+const canFillScreen = document.fullscreenEnabled; // iPhones cannot
 
 const warnNoAccess = (kinds) =>
   toast.error(`No access to your ${kinds.map(nameOf).join(" and ")}. Please allow it in your browser.`, { id: "no-access" });
+
+const copyInviteLink = async () => {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    toast.success("Invite link copied!");
+  } catch {
+    toast.error("Could not copy. Please copy the address of this page instead.");
+  }
+};
 
 function Picture({ track, ...props }) {
   const ref = useRef(null);
@@ -58,11 +69,8 @@ function Sound({ track, name }) {
     <>
       <audio ref={ref} />
       {isBlocked && (
-        <button
-          onClick={play}
-          className="absolute inset-0 m-auto w-fit h-fit flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 text-black font-semibold cursor-pointer"
-        >
-          <Volume2Icon className="w-4 h-4" />
+        <button onClick={play} className="btn absolute inset-0 m-auto w-fit btn-primary">
+          <Volume2Icon className="size-4" />
           Click to hear {name}
         </button>
       )}
@@ -102,31 +110,38 @@ function VideoCall({ live, isHost, name }) {
   else if (!theirs.camera && !theirs.screen) notice = `${name} has turned the camera off`;
 
   return (
-    <div className="h-full flex flex-col gap-3">
-      <div className="flex-1 min-h-0 relative bg-zinc-950 rounded-xl overflow-hidden border border-zinc-800">
-        <Picture track={theirs?.picture} aria-label={name} className="w-full h-full object-contain" />
+    <section aria-label="Call" className="flex h-full flex-col">
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
+        <Picture track={theirs?.picture} aria-label={name} className="size-full object-contain" />
 
-        {notice ? (
-          <p role="status" className="absolute inset-0 flex items-center justify-center p-6 bg-zinc-950 text-center text-zinc-400">
-            {notice}
-          </p>
-        ) : (
+        {notice && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-base-200 p-6 text-center">
+            <p role="status">{notice}</p>
+            {!name && isHost && (
+              <button onClick={copyInviteLink} className="btn btn-primary">
+                <LinkIcon className="size-4" />
+                Copy invite link
+              </button>
+            )}
+          </div>
+        )}
+        {!notice && canFillScreen && (
           <button
             onClick={({ currentTarget }) =>
               document.fullscreenElement ? document.exitFullscreen() : currentTarget.parentElement.requestFullscreen()
             }
-            className="absolute top-3 right-3 p-2 rounded-lg bg-zinc-900/80 text-zinc-300 hover:text-white transition-colors cursor-pointer"
+            className="btn absolute top-2 right-2 btn-square btn-sm"
             title="Full screen"
           >
-            <MaximizeIcon className="w-4 h-4" />
+            <MaximizeIcon className="size-4" />
           </button>
         )}
 
         {theirs && <Sound track={theirs.sound} name={name} />}
 
         {name && call.isConnected && theirs && (
-          <span className="absolute bottom-3 left-3 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900/80 text-sm text-zinc-200">
-            {!theirs.mic && <MicOffIcon className="w-4 h-4 text-red-400" aria-label="Microphone is off" />}
+          <span className="absolute bottom-2 left-2 flex items-center gap-1 rounded-selector bg-secondary px-1.5 py-0.5 text-sm font-semibold text-secondary-content">
+            {!theirs.mic && <MicOffIcon className="size-4" aria-label="Microphone is off" />}
             {name}
           </span>
         )}
@@ -136,37 +151,33 @@ function VideoCall({ live, isHost, name }) {
           <Picture
             track={myPicture}
             aria-label="Your picture"
-            className={`absolute bottom-3 right-3 w-1/4 max-w-48 rounded-lg border border-zinc-700 ${mine.screen ? "" : "-scale-x-100"}`}
+            className={`absolute right-2 bottom-2 w-1/4 max-w-48 rounded-field border-2 border-accent ${mine.screen ? "" : "-scale-x-100"}`}
           />
         )}
       </div>
 
-      <div className="flex justify-center gap-3 bg-zinc-900/80 p-3 rounded-xl border border-zinc-800">
+      <div className="flex shrink-0 justify-center gap-2 border-t border-base-300 p-2">
         {CONTROLS.filter(({ kind }) => kind !== "screen" || canShareScreen).map(({ kind, name, OnIcon, OffIcon }) => {
           const isOn = call.isOn(kind);
           const Icon = isOn ? OnIcon : OffIcon;
+          // a closed microphone and an open screen are easy to forget
+          const color = kind === "screen" ? isOn && "btn-accent" : !isOn && "btn-soft btn-error";
           return (
             <button
               key={kind}
               onClick={() => toggle(kind)}
-              className={`p-3 rounded-lg transition-colors cursor-pointer ${
-                isOn ? "bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30" : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700"
-              }`}
+              className={`btn btn-circle ${color || ""}`}
               title={`Turn ${isOn ? "off" : "on"} ${name}`}
             >
-              <Icon className="w-5 h-5" />
+              <Icon className="size-5" />
             </button>
           );
         })}
-        <button
-          onClick={() => navigate("/dashboard")}
-          className="p-3 rounded-lg bg-red-600 text-white hover:bg-red-500 transition-colors cursor-pointer"
-          title="Leave the session"
-        >
-          <PhoneOffIcon className="w-5 h-5" />
+        <button onClick={() => navigate("/dashboard")} className="btn btn-circle btn-error" title="Leave the session">
+          <PhoneOffIcon className="size-5" />
         </button>
       </div>
-    </div>
+    </section>
   );
 }
 
