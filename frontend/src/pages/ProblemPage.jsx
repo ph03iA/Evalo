@@ -3,14 +3,22 @@ import { Navigate, useNavigate, useParams } from "react-router";
 import { PROBLEMS } from "../data/problems";
 import Navbar from "../components/Navbar";
 
-import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
+import { Panel, PanelGroup } from "react-resizable-panels";
+import Choice from "../components/Choice";
+import ResizeHandle from "../components/ResizeHandle";
 import ProblemDescription from "../components/ProblemDescription";
 import OutputPanel from "../components/OutputPanel";
 import CodeEditorPanel from "../components/CodeEditorPanel";
+import { useTitle } from "../hooks/useTitle";
 import { executeCode } from "../lib/executeCode";
 
 import toast from "react-hot-toast";
 import confetti from "canvas-confetti";
+
+const VIEWS = [
+    { value: "problem", label: "Problem" },
+    { value: "code", label: "Code" },
+];
 
 function ProblemPage() {
     const { id } = useParams();
@@ -24,6 +32,8 @@ function ProblemPage() {
     const [code, setCode] = useState({ text: starterCode }); // what the editor must show, typing goes to typedCodeRef
     const [output, setOutput] = useState(null);
     const [isRunning, setIsRunning] = useState(false);
+    const [view, setView] = useState("problem"); // a small screen shows one at a time
+    useTitle(currentProblem?.title);
     const typedCodeRef = useRef(starterCode);
     const runRef = useRef(0); // the run whose result still belongs to the code on screen
 
@@ -61,12 +71,14 @@ function ProblemPage() {
             particleCount: 80,
             spread: 250,
             origin: { x: 0.2, y: 0.6 },
+            disableForReducedMotion: true,
         });
 
         confetti({
             particleCount: 80,
             spread: 250,
             origin: { x: 0.8, y: 0.6 },
+            disableForReducedMotion: true,
         });
     };
 
@@ -103,80 +115,59 @@ function ProblemPage() {
         const result = await executeCode(selectedLanguage, typedCodeRef.current);
         if (run !== runRef.current) return; // the problem, language or template changed meanwhile
 
-        setOutput(result);
+        const isCorrect = result.success && checkIfTestsPassed(result.output, currentProblem.expectedOutput[selectedLanguage]);
+        setOutput({ ...result, isCorrect });
         setIsRunning(false);
 
-        // check if code executed successfully and matches expected output
-
-        if (result.success) {
-            const expectedOutput = currentProblem.expectedOutput[selectedLanguage];
-            const testsPassed = checkIfTestsPassed(result.output, expectedOutput);
-
-            if (testsPassed) {
-                triggerConfetti();
-                toast.success("All tests passed! Great job!");
-            } else {
-                toast.error("Tests failed. Check your output!");
-            }
-        } else {
-            toast.error("Code execution failed!");
+        if (isCorrect) {
+            triggerConfetti();
+            toast.success("All tests passed! Great job!");
         }
     };
 
     if (!currentProblem) return <Navigate to="/problems" replace />;
 
     return (
-        <div className="h-screen bg-[#030303] flex flex-col overflow-hidden">
+        <div className="flex h-dvh flex-col">
             <Navbar />
 
-            <div className="flex-1 overflow-hidden p-2">
+            <div className="border-b border-base-300 p-2 lg:hidden">
+                <Choice name="View" options={VIEWS} value={view} onChange={setView} />
+            </div>
+
+            <main className="min-h-0 flex-1">
                 <PanelGroup direction="horizontal">
-                    {/* left panel- problem desc */}
-                    <Panel defaultSize={40} minSize={30}>
-                        <div className="h-full overflow-hidden p-1">
-                            <ProblemDescription
-                                problem={currentProblem}
-                                currentProblemId={currentProblem.id}
-                                onProblemChange={handleProblemChange}
-                                allProblems={Object.values(PROBLEMS)}
-                            />
-                        </div>
+                    <Panel defaultSize={40} minSize={25} className={view === "problem" ? "" : "max-lg:hidden"}>
+                        <ProblemDescription problem={currentProblem} onProblemChange={handleProblemChange} />
                     </Panel>
 
-                    <PanelResizeHandle className="w-1.5 bg-zinc-800 hover:bg-emerald-500 transition-colors cursor-col-resize rounded-full" />
+                    <ResizeHandle className="max-lg:hidden" />
 
-                    {/* right panel- code editor & output */}
-                    <Panel defaultSize={60} minSize={30}>
+                    <Panel defaultSize={60} minSize={30} className={view === "code" ? "" : "max-lg:hidden"}>
                         <PanelGroup direction="vertical">
-                            {/* Top panel - Code editor */}
                             <Panel defaultSize={70} minSize={30}>
-                                <div className="h-full overflow-hidden p-1">
-                                    <CodeEditorPanel
-                                        selectedLanguage={selectedLanguage}
-                                        code={code}
-                                        isRunning={isRunning}
-                                        onLanguageChange={(e) => setSelectedLanguage(e.target.value)}
-                                        onCodeChange={handleCodeChange}
-                                        onRunCode={handleRunCode}
-                                        onReset={handleResetCode}
-                                    />
-                                </div>
+                                <CodeEditorPanel
+                                    selectedLanguage={selectedLanguage}
+                                    code={code}
+                                    isRunning={isRunning}
+                                    onLanguageChange={(e) => setSelectedLanguage(e.target.value)}
+                                    onCodeChange={handleCodeChange}
+                                    onRunCode={handleRunCode}
+                                    onReset={handleResetCode}
+                                />
                             </Panel>
 
-                            <PanelResizeHandle className="h-1.5 bg-zinc-800 hover:bg-emerald-500 transition-colors cursor-row-resize rounded-full" />
+                            <ResizeHandle />
 
-                            {/* Bottom panel - Output Panel*/}
-                            <Panel defaultSize={30} minSize={20}>
-                                <div className="h-full overflow-hidden p-1">
-                                    <OutputPanel output={output} />
-                                </div>
+                            <Panel defaultSize={30} minSize={15}>
+                                <OutputPanel output={output} isRunning={isRunning} />
                             </Panel>
                         </PanelGroup>
                     </Panel>
                 </PanelGroup>
-            </div>
+            </main>
         </div>
     );
 }
 
-export default ProblemPage;   
+export default ProblemPage;
