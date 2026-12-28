@@ -8,7 +8,7 @@ process.env.STREAM_API_KEY = "test";
 process.env.STREAM_API_SECRET = "test";
 
 const { default: Session } = await import("../src/models/Session.js");
-const { chatClient, streamClient } = await import("../src/lib/stream.js");
+const { streamClient } = await import("../src/lib/stream.js");
 const { createSession, endSession, joinSession } = await import("../src/controllers/sessionController.js");
 
 const streamIsDown = async () => {
@@ -33,13 +33,10 @@ const send = async (handler, req) => {
     return res;
 };
 
-let channel;
 let call;
 
 beforeEach(() => {
-    channel = { create: async () => {}, addMembers: async () => {}, delete: async () => {} };
     call = { getOrCreate: async () => {}, delete: async () => {} };
-    mock.method(chatClient, "channel", () => channel);
     mock.method(streamClient.video, "call", () => call);
     mock.method(console, "log", () => {});
     mock.method(console, "error", () => {});
@@ -68,16 +65,6 @@ test("two people join at once: one gets the seat, the other hears it is full", a
 
     assert.deepEqual(answers.map((res) => res.code), [200, 409]);
     assert.equal(row.participant, ann._id);
-});
-
-test("the seat is given back when Stream does not let the person in", async () => {
-    const row = storeSession();
-    channel.addMembers = streamIsDown;
-
-    const res = await send(joinSession, { params: { id: row._id }, user: person() });
-
-    assert.equal(res.code, 500);
-    assert.equal(row.participant, null);
 });
 
 test("no session is saved when Stream fails, or it would stay in the lobby without a call", async () => {

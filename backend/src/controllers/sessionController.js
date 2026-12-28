@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { closeRoom } from "../lib/live.js";
-import { chatClient, streamClient } from "../lib/stream.js";
+import { streamClient } from "../lib/stream.js";
 import Session from "../models/Session.js";
 
 // what other people may see of a user
@@ -35,15 +35,6 @@ export async function createSession(req, res) {
                 custom: { problem, difficulty, sessionId: session._id.toString() }
             }
         });
-
-        //chat messaging
-        const channel = chatClient.channel("messaging", callId, {
-            name: `${problem} Session`,
-            created_by_id: req.user.id,
-            members: [req.user.id],
-        });
-
-        await channel.create();
 
         //saved last: if Stream fails, no dead session is left in the lobby
         await session.save();
@@ -102,7 +93,7 @@ export async function getSessionById(req, res) {
             return res.status(404).json({ message: "Session not found." });
         }
 
-        //the callId opens the video call and the chat, so only the two people in the session get it
+        //the callId opens the video call, so only the two people in the session get it
         const isMember = [session.host, session.participant].some((person) => person?._id.equals(req.user._id));
         if (!isMember) session.callId = undefined;
 
@@ -143,14 +134,6 @@ export async function joinSession(req, res) {
             return res.status(409).json({ message: "Session is already full." });
         }
 
-        try {
-            await chatClient.channel("messaging", session.callId).addMembers([req.user.id]);
-        } catch (error) {
-            //give the seat back, or the session stays full with someone who cannot use the chat
-            await Session.updateOne({ _id: id, participant: userId }, { participant: null });
-            throw error;
-        }
-
         res.status(200).json({ session });
     } catch (error) {
         console.log("Error in joinSession controller", error.message);
@@ -184,14 +167,11 @@ export async function endSession(req, res) {
         await Session.updateOne({ _id: id }, { status: "completed", $unset: { shared: 1 } });
         closeRoom(id);
 
-        //delete video call and chat channel
-        const deletions = await Promise.allSettled([
-            streamClient.video.call("default", session.callId).delete({ hard: true }),
-            chatClient.channel("messaging", session.callId).delete(),
-        ]);
-        for (const { reason } of deletions) {
-            if (reason) console.error("Could not delete Stream data of", session.callId, reason);
-        }
+        //delete video call
+        await streamClient.video
+            .call("default", session.callId)
+            .delete({ hard: true })
+            .catch((error) => console.error("Could not delete the video call", session.callId, error));
 
         res.status(200).json({ session, message: "Session ended successfully." });
 

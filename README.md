@@ -21,7 +21,7 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 
 ### 📹 Video Communication
 - **Integrated Video Calls**: Built-in video conferencing for face-to-face interviews
-- **Chat Functionality**: Text chat alongside video calls for better communication
+- **Chat Functionality**: Text chat next to the video call. It is deleted when the host ends the session
 - **Screen Sharing Ready**: Compatible with browser screen sharing features
 
 ### 📊 Session Management
@@ -151,7 +151,7 @@ evalo/
 - **React Router** - Routing
 - **TanStack Query** - Data fetching and caching
 - **Yjs** - Merges what both people type (the backend uses it too)
-- **Stream.io** - Video calls and chat
+- **Stream.io** - Video calls
 
 ### Backend
 - **Node.js** - Runtime environment
@@ -160,7 +160,7 @@ evalo/
 - **Mongoose** - ODM for MongoDB
 - **Google OAuth 2.0** - Sign-in, the login itself is a signed cookie made by the backend
 - **ws** - Live connection (WebSocket) between the two people of a session
-- **Stream.io** - Video and chat backend
+- **Stream.io** - Video backend
 
 ## 🎮 Usage
 
@@ -221,12 +221,12 @@ Piston has no login, so the command above opens it to the same machine only. If 
 
 ### Live Connection
 
-The backend passes everything that the two people type to each other over a WebSocket. It needs no setup, but two things matter when you host it:
+The backend passes the code and the chat from one person to the other over a WebSocket. It needs no setup, but two things matter when you host it:
 
 - Run **one** backend process. A second one would not know the people who are connected to the first.
 - Your own proxy in front of the backend must let WebSockets through.
 
-The code stays in the memory of the backend while somebody is in the session. When everybody has left, it waits in MongoDB, and it is deleted when the host ends the session.
+Both stay in the memory of the backend while somebody is in the session. When everybody has left, they wait in MongoDB, and they are deleted when the host ends the session.
 
 ### Video Calls
 
@@ -253,8 +253,8 @@ MongoDB is used for storing sessions and user data. Ensure your MongoDB connecti
 - `POST /api/sessions/:id/end` - End a session
 - `WebSocket /api/sessions/:id/live` - Live connection of the two people in a session
 
-### Chat
-- `GET /api/chat/token` - Get Stream.io token for chat
+### Video
+- `GET /api/chat/token` - Get the Stream.io token for the video call
 
 ### Code execution
 - `POST /api/execute` - Run Java code (`language` and `code`), returns `stdout`, `stderr`, `code` and `signal`

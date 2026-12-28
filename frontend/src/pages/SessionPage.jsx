@@ -9,10 +9,12 @@ import { LiveSession } from "../lib/live";
 import Navbar from "../components/Navbar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { getDifficultyColor } from "../lib/utils";
-import { LinkIcon, Loader2Icon, LogOutIcon, PhoneOffIcon } from "lucide-react";
+import { LinkIcon, Loader2Icon, LogOutIcon, MessageSquareIcon, PhoneOffIcon, UsersIcon } from "lucide-react";
+import ChatPanel from "../components/ChatPanel";
 import CodeEditorPanel from "../components/CodeEditorPanel";
 import OutputPanel from "../components/OutputPanel";
 
+import { useChat } from "../hooks/useChat";
 import useStreamClient from "../hooks/useStreamClient";
 import useCollaborativeCode from "../hooks/useCollaborativeCode";
 import { useLiveConnection } from "../hooks/useLiveConnection";
@@ -37,7 +39,7 @@ function SessionPage() {
     const isHost = session?.host?._id === user?._id;
     const isParticipant = session?.participant?._id === user?._id;
 
-    const { call, channel, chatClient, isInitializingCall, streamClient } = useStreamClient(
+    const { call, isInitializingCall, streamClient } = useStreamClient(
         session,
         loadingSession,
         isHost,
@@ -45,6 +47,7 @@ function SessionPage() {
     );
 
     const live = useMemo(() => new LiveSession(id), [id]);
+    const chat = useChat(live, user?._id);
 
     const problemData = session?.problem
         ? Object.values(PROBLEMS).find((p) => p.title === session.problem)
@@ -66,7 +69,7 @@ function SessionPage() {
     });
 
     // after the code sync, which must not miss the first message
-    useLiveConnection(live, session?.status === "active" && (isHost || isParticipant), refetch);
+    const people = useLiveConnection(live, session?.status === "active" && (isHost || isParticipant), refetch);
 
     useEffect(() => {
         if (!session || !user || loadingSession) return;
@@ -297,32 +300,60 @@ function SessionPage() {
 
                     {/* RIGHT PANEL - VIDEO CALLS & CHAT */}
                     <Panel defaultSize={50} minSize={30}>
-                        <div className="h-full bg-zinc-900/30 rounded-xl border border-zinc-800 p-4 overflow-auto">
-                            {isInitializingCall ? (
-                                <div className="h-full flex items-center justify-center">
-                                    <div className="text-center">
-                                        <Loader2Icon className="w-12 h-12 mx-auto animate-spin text-emerald-400 mb-4" />
-                                        <p className="text-zinc-300">Connecting to video call...</p>
+                        <div className="h-full bg-zinc-900/30 rounded-xl border border-zinc-800 p-4 flex gap-3">
+                            <div className="flex-1 min-w-0 flex flex-col gap-3">
+                                <div className="flex items-center justify-between gap-2 bg-zinc-900/80 p-3 rounded-xl border border-zinc-800">
+                                    <div className="flex items-center gap-2">
+                                        <UsersIcon className="w-5 h-5 text-emerald-400" />
+                                        <span className="font-medium text-zinc-200">
+                                            {people.length > 1 ? `${people.length} participants` : "1 participant"}
+                                        </span>
                                     </div>
+                                    <button
+                                        onClick={chat.toggle}
+                                        aria-expanded={chat.isOpen}
+                                        className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                                            chat.isOpen || chat.unread
+                                                ? "bg-emerald-500/20 text-emerald-400"
+                                                : "bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-200"
+                                        }`}
+                                        title={chat.isOpen ? "Hide chat" : "Show chat"}
+                                    >
+                                        <MessageSquareIcon className="w-4 h-4" />
+                                        {chat.unread ? `Chat (${chat.unread} new)` : "Chat"}
+                                    </button>
                                 </div>
-                            ) : !streamClient || !call ? (
-                                <div className="h-full flex items-center justify-center">
-                                    <div className="bg-zinc-900/50 rounded-xl p-8 border border-zinc-800 max-w-md text-center">
-                                        <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                                            <PhoneOffIcon className="w-10 h-10 text-red-400" />
+                                <div className="flex-1 min-h-0">
+                                    {isInitializingCall ? (
+                                        <div className="h-full flex items-center justify-center">
+                                            <div className="text-center">
+                                                <Loader2Icon className="w-12 h-12 mx-auto animate-spin text-emerald-400 mb-4" />
+                                                <p className="text-zinc-300">Connecting to video call...</p>
+                                            </div>
                                         </div>
-                                        <h2 className="text-xl font-semibold text-zinc-100 mb-2">Connection Failed</h2>
-                                        <p className="text-zinc-500">Unable to connect to the video call</p>
-                                    </div>
+                                    ) : !streamClient || !call ? (
+                                        <div className="h-full flex items-center justify-center">
+                                            <div className="bg-zinc-900/50 rounded-xl p-8 border border-zinc-800 max-w-md text-center">
+                                                <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                                                    <PhoneOffIcon className="w-10 h-10 text-red-400" />
+                                                </div>
+                                                <h2 className="text-xl font-semibold text-zinc-100 mb-2">Connection Failed</h2>
+                                                <p className="text-zinc-500">Unable to connect to the video call</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="h-full">
+                                            <StreamVideo client={streamClient}>
+                                                <StreamCall call={call}>
+                                                    <VideoCallUI />
+                                                </StreamCall>
+                                            </StreamVideo>
+                                        </div>
+                                    )}
                                 </div>
-                            ) : (
-                                <div className="h-full">
-                                    <StreamVideo client={streamClient}>
-                                        <StreamCall call={call}>
-                                            <VideoCallUI chatClient={chatClient} channel={channel} />
-                                        </StreamCall>
-                                    </StreamVideo>
-                                </div>
+                            </div>
+                            {chat.isOpen && (
+                                <ChatPanel chat={chat} people={[session?.host, session?.participant]} userId={user?._id} />
                             )}
                         </div>
                     </Panel>
