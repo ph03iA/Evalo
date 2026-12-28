@@ -25,12 +25,12 @@ export const initializeStreamClient = async (user, token) => {
 };
 
 export const disconnectStreamClient = async () => {
-  if (client) {
-    try {
-      await client.disconnectUser();
-      client = null;
-    } catch (error) {
-      console.error("Error disconnecting Stream client:", error);
-    }
+  const closingClient = client;
+  client = null; // also when closing fails, or the dead client would be handed out again
+
+  try {
+    await closingClient?.disconnectUser();
+  } catch (error) {
+    console.error("Error disconnecting Stream client:", error);
   }
 };

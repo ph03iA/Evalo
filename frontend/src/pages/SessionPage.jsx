@@ -47,7 +47,7 @@ function SessionPage() {
 
     const {
         code,
-        codeRef,
+        getCode,
         handleCodeChange,
         handleCursorChange,
         remoteCursors,
@@ -96,10 +96,10 @@ function SessionPage() {
     const handleRunCode = useCallback(async () => {
         setIsRunning(true);
         setOutput(null);
-        const result = await executeCode(selectedLanguage, codeRef.current);
+        const result = await executeCode(selectedLanguage, getCode());
         setOutput(result);
         setIsRunning(false);
-    }, [codeRef, selectedLanguage]);
+    }, [getCode, selectedLanguage]);
 
     const handleEndSession = useCallback(() => {
         if (confirm("Are you sure you want to end this session? All participants will be notified.")) {

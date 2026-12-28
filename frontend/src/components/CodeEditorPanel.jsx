@@ -2,6 +2,7 @@ import Editor from "@monaco-editor/react";
 import { Loader2, Play, RefreshCw, Code2, ChevronDown } from "lucide-react";
 import { memo, useCallback, useEffect, useRef } from "react";
 import { LANGUAGE_CONFIG } from "../data/problems";
+import { diffRange } from "../lib/codeSync";
 
 const EDITOR_OPTIONS = {
     fontSize: 14,
@@ -55,6 +56,7 @@ const getCursorDisplayName = (name) => {
     return displayName.length > 32 ? `${displayName.slice(0, 29)}...` : displayName || "Participant";
 };
 
+/** `code` is { text }: pass a new object whenever the editor must be overwritten. Typing goes out through onCodeChange. */
 function CodeEditorPanel({
     selectedLanguage,
     code,
@@ -74,6 +76,13 @@ function CodeEditorPanel({
     const cursorStyleElementRef = useRef(null);
     const editorDisposablesRef = useRef([]);
     const isApplyingExternalValueRef = useRef(false);
+
+    // The editor wrapper keeps the first onMount it gets, so everything it uses must be read from refs.
+    const codeRef = useRef(code);
+    const onCursorChangeRef = useRef(onCursorChange);
+    useEffect(() => {
+        onCursorChangeRef.current = onCursorChange;
+    }, [onCursorChange]);
 
     const syncCursorStyles = useCallback((presentations) => {
         if (typeof document === "undefined") return;
@@ -144,7 +153,7 @@ function CodeEditorPanel({
 
         if (!position || !selection) return;
 
-        onCursorChange?.({
+        onCursorChangeRef.current?.({
             position: {
                 lineNumber: position.lineNumber,
                 column: position.column,
@@ -156,7 +165,7 @@ function CodeEditorPanel({
                 endColumn: selection.endColumn,
             },
         });
-    }, [onCursorChange]);
+    }, []);
 
     const updateCursorWidgetNode = useCallback((node, cursor, presentation) => {
         const label = node.querySelector("[data-cursor-label]");
@@ -211,39 +220,26 @@ function CodeEditorPanel({
 
     const applyExternalValue = useCallback((nextValue) => {
         const editor = editorRef.current;
-        if (!editor || typeof nextValue !== "string") return;
+        const model = editor?.getModel();
+        if (!model) return;
 
-        const model = editor.getModel();
-        if (!model || model.getValue() === nextValue) return;
-
-        const position = editor.getPosition();
-        const scrollTop = editor.getScrollTop();
-        const scrollLeft = editor.getScrollLeft();
+        // Replace only what differs, so the local cursor and selection stay on the same code.
+        const { start, end, text } = diffRange(model.getValue(), nextValue);
+        if (start === end && !text) return;
 
         isApplyingExternalValueRef.current = true;
         editor.executeEdits("external-sync", [
             {
-                range: model.getFullModelRange(),
-                text: nextValue,
+                range: monacoRef.current.Range.fromPositions(model.getPositionAt(start), model.getPositionAt(end)),
+                text,
             },
         ]);
-
-        if (position) {
-            const lineNumber = Math.min(position.lineNumber, model.getLineCount());
-            const column = Math.min(position.column, model.getLineMaxColumn(lineNumber));
-            editor.setPosition({ lineNumber, column });
-        }
-
-        editor.setScrollTop(scrollTop);
-        editor.setScrollLeft(scrollLeft);
-
-        window.setTimeout(() => {
-            isApplyingExternalValueRef.current = false;
-        }, 0);
+        isApplyingExternalValueRef.current = false;
     }, []);
 
     useEffect(() => {
-        applyExternalValue(code || "");
+        codeRef.current = code;
+        applyExternalValue(code.text);
     }, [applyExternalValue, code]);
 
     useEffect(() => {
@@ -316,10 +312,8 @@ function CodeEditorPanel({
         (value) => {
             if (isApplyingExternalValueRef.current) return;
             onCodeChange?.(value || "");
-
-            window.setTimeout(updateLocalCursor, 0);
         },
-        [onCodeChange, updateLocalCursor]
+        [onCodeChange]
     );
 
     const handleEditorMount = useCallback(
@@ -340,7 +334,10 @@ function CodeEditorPanel({
                 },
             });
             monaco.editor.setTheme("custom-dark");
-            applyExternalValue(code || "");
+
+            // Windows would use CRLF, and then the same code never compares equal on two machines.
+            editor.getModel().setEOL(monaco.editor.EndOfLineSequence.LF);
+            applyExternalValue(codeRef.current.text);
 
             editorDisposablesRef.current.forEach((disposable) => disposable.dispose());
             editorDisposablesRef.current = [
@@ -348,10 +345,8 @@ function CodeEditorPanel({
                 editor.onDidFocusEditorText(updateLocalCursor),
                 editor.onDidBlurEditorText(updateLocalCursor),
             ];
-
-            window.setTimeout(updateLocalCursor, 0);
         },
-        [applyExternalValue, code, updateLocalCursor]
+        [applyExternalValue, updateLocalCursor]
     );
 
     const disposeEditorResources = useCallback(() => {
@@ -361,8 +356,7 @@ function CodeEditorPanel({
         cursorDecorationsRef.current?.clear();
         cursorStyleElementRef.current?.remove();
         cursorStyleElementRef.current = null;
-        onCursorChange?.(null);
-    }, [onCursorChange]);
+    }, []);
 
     useEffect(() => {
         return disposeEditorResources;
@@ -434,7 +428,7 @@ function CodeEditorPanel({
                 <Editor
                     height="100%"
                     language={LANGUAGE_CONFIG[selectedLanguage]?.monacoLang}
-                    defaultValue={code}
+                    defaultValue={code.text}
                     onChange={handleEditorChange}
                     theme="vs-dark"
                     options={EDITOR_OPTIONS}
