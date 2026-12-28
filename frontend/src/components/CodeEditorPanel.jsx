@@ -1,8 +1,11 @@
-import Editor from "@monaco-editor/react";
+import Editor, { loader } from "@monaco-editor/react";
 import { Loader2, Play, RefreshCw, Code2, ChevronDown } from "lucide-react";
 import { memo, useCallback, useEffect, useRef } from "react";
 import { LANGUAGE_CONFIG } from "../data/problems";
 import { diffRange } from "../lib/codeSync";
+
+// the editor comes from our own site instead of a CDN, see copy-own-files.js
+loader.config({ paths: { vs: "/vendor/monaco/vs" } });
 
 const EDITOR_OPTIONS = {
     fontSize: 14,
