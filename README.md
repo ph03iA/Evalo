@@ -20,9 +20,9 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 - **Syntax Highlighting**: Powered by Monaco Editor with full IDE-like features
 
 ### 📹 Video Communication
-- **Integrated Video Calls**: Built-in video conferencing for face-to-face interviews
+- **Integrated Video Calls**: Picture and sound go directly from browser to browser
 - **Chat Functionality**: Text chat next to the video call. It is deleted when the host ends the session
-- **Screen Sharing Ready**: Compatible with browser screen sharing features
+- **Screen Sharing**: Show your screen instead of your camera
 
 ### 📊 Session Management
 - **Dashboard**: Comprehensive dashboard to manage all your interview sessions
@@ -89,7 +89,6 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 
    Create a `.env` file in the `frontend` directory:
    ```env
-   VITE_STREAM_API_KEY=your_stream_api_key
    VITE_API_URL=http://localhost:3000/api
    ```
 
@@ -151,7 +150,7 @@ evalo/
 - **React Router** - Routing
 - **TanStack Query** - Data fetching and caching
 - **Yjs** - Merges what both people type (the backend uses it too)
-- **Stream.io** - Video calls
+- **WebRTC** - Video calls from browser to browser
 
 ### Backend
 - **Node.js** - Runtime environment
@@ -230,7 +229,19 @@ Both stay in the memory of the backend while somebody is in the session. When ev
 
 ### Video Calls
 
-Stream.io is used for video communication. Configure your Stream.io credentials in the backend environment variables.
+Picture and sound go directly from browser to browser and are encrypted. The backend only passes on the messages that bring the two together. So the two browsers learn each other's network address, and nothing is recorded.
+
+- Camera and microphone only work on `https` pages and on `localhost`.
+- To find a way through a home router, each browser asks a public server of Google (`stun.l.google.com`) for its own address.
+- Strict company or mobile networks block the direct way. They need a relay, a server that passes the encrypted picture and sound on. Without one the call does not connect there, but the code and the chat still work.
+
+You can run your own relay with [coturn](https://github.com/coturn/coturn). It needs its own server with a public address, because hosts like Render only let web traffic in. [This guide](https://element-hq.github.io/synapse/latest/setup/turn/coturn.html) has a complete `turnserver.conf`, with the rules that keep strangers out of your private network. Then add the relay to the backend's `.env`. From then on Google's server is not used any more:
+
+```env
+TURN_URLS=turn:turn.your-domain.com:3478,turn:turn.your-domain.com:3478?transport=tcp
+# the same value as static-auth-secret in turnserver.conf
+TURN_SECRET=
+```
 
 ### Database
 

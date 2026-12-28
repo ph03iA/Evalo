@@ -9,17 +9,15 @@ import { LiveSession } from "../lib/live";
 import Navbar from "../components/Navbar";
 import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 import { getDifficultyColor } from "../lib/utils";
-import { LinkIcon, Loader2Icon, LogOutIcon, MessageSquareIcon, PhoneOffIcon, UsersIcon } from "lucide-react";
+import { LinkIcon, Loader2Icon, LogOutIcon, MessageSquareIcon, UsersIcon } from "lucide-react";
 import ChatPanel from "../components/ChatPanel";
 import CodeEditorPanel from "../components/CodeEditorPanel";
 import OutputPanel from "../components/OutputPanel";
+import VideoCall from "../components/VideoCall";
 
 import { useChat } from "../hooks/useChat";
-import useStreamClient from "../hooks/useStreamClient";
 import useCollaborativeCode from "../hooks/useCollaborativeCode";
 import { useLiveConnection } from "../hooks/useLiveConnection";
-import { StreamCall, StreamVideo } from "@stream-io/video-react-sdk";
-import VideoCallUI from "../components/VideoCallUI";
 
 function SessionPage() {
     const navigate = useNavigate();
@@ -38,13 +36,7 @@ function SessionPage() {
     const session = sessionData?.session;
     const isHost = session?.host?._id === user?._id;
     const isParticipant = session?.participant?._id === user?._id;
-
-    const { call, isInitializingCall, streamClient } = useStreamClient(
-        session,
-        loadingSession,
-        isHost,
-        isParticipant
-    );
+    const isMember = session?.status === "active" && (isHost || isParticipant);
 
     const live = useMemo(() => new LiveSession(id), [id]);
     const chat = useChat(live, user?._id);
@@ -69,7 +61,8 @@ function SessionPage() {
     });
 
     // after the code sync, which must not miss the first message
-    const people = useLiveConnection(live, session?.status === "active" && (isHost || isParticipant), refetch);
+    const people = useLiveConnection(live, isMember, refetch);
+    const otherPerson = people.find((person) => person.id !== user?._id);
 
     useEffect(() => {
         if (!session || !user || loadingSession) return;
@@ -324,32 +317,7 @@ function SessionPage() {
                                     </button>
                                 </div>
                                 <div className="flex-1 min-h-0">
-                                    {isInitializingCall ? (
-                                        <div className="h-full flex items-center justify-center">
-                                            <div className="text-center">
-                                                <Loader2Icon className="w-12 h-12 mx-auto animate-spin text-emerald-400 mb-4" />
-                                                <p className="text-zinc-300">Connecting to video call...</p>
-                                            </div>
-                                        </div>
-                                    ) : !streamClient || !call ? (
-                                        <div className="h-full flex items-center justify-center">
-                                            <div className="bg-zinc-900/50 rounded-xl p-8 border border-zinc-800 max-w-md text-center">
-                                                <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                                                    <PhoneOffIcon className="w-10 h-10 text-red-400" />
-                                                </div>
-                                                <h2 className="text-xl font-semibold text-zinc-100 mb-2">Connection Failed</h2>
-                                                <p className="text-zinc-500">Unable to connect to the video call</p>
-                                            </div>
-                                        </div>
-                                    ) : (
-                                        <div className="h-full">
-                                            <StreamVideo client={streamClient}>
-                                                <StreamCall call={call}>
-                                                    <VideoCallUI />
-                                                </StreamCall>
-                                            </StreamVideo>
-                                        </div>
-                                    )}
+                                    {isMember && <VideoCall live={live} isHost={isHost} name={otherPerson?.name} />}
                                 </div>
                             </div>
                             {chat.isOpen && (

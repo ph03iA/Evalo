@@ -68,6 +68,7 @@ const startServer = async () => {
         if (!ENV.GOOGLE_CLIENT_ID || !ENV.GOOGLE_CLIENT_SECRET || !(ENV.SESSION_SECRET?.length >= 32)) {
             throw new Error("Sign-in is not set up. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and SESSION_SECRET (32 characters or more) are needed, see the README.");
         }
+        if (ENV.TURN_URLS && !ENV.TURN_SECRET) throw new Error("TURN_SECRET is missing, see \"Video Calls\" in the README.");
         await connectDB();
         const server = app.listen(ENV.PORT, (error) => {
             if (error) throw error; // express 5 reports a taken port here
