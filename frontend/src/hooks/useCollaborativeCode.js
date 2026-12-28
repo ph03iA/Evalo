@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import toast from "react-hot-toast";
+import { SharedCode } from "../lib/codeSync";
 
-const CODE_CHANGE_EVENT = "evalo_code_change";
-const CODE_REQUEST_EVENT = "evalo_code_request";
-const CODE_SNAPSHOT_EVENT = "evalo_code_snapshot";
-const LANGUAGE_CHANGE_EVENT = "evalo_language_change";
-const CURSOR_CHANGE_EVENT = "evalo_cursor_change";
+const CODE_EVENT = "evalo_code_change";
+const HELLO_EVENT = "evalo_code_request";
+const CURSOR_EVENT = "evalo_cursor_change";
 
-const SYNC_DEBOUNCE_MS = 120;
-const CURSOR_THROTTLE_MS = 80;
-const REQUEST_SNAPSHOT_DELAY_MS = 250;
+const TICK_MS = 200;
+// Stream refuses more than 60 events per user per minute. A few go out at once, then one every 1.25 s: at most 8 + 48.
+const SEND_COST_MS = 1250;
+const BURST_MS = 7 * SEND_COST_MS;
+const REPLY_WAIT_MS = 2500;
+const FAILURES_BEFORE_WARNING = 3;
 const REMOTE_CURSOR_TTL_MS = 15000;
 
 const createClientId = () => {
@@ -16,278 +20,158 @@ const createClientId = () => {
     return `client_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 };
 
-const getStarterCode = (starterCodeByLanguage, language) => starterCodeByLanguage?.[language] || "";
+const dropStaleCursors = (cursors) => {
+    const isFresh = (cursor) => Date.now() - cursor.updatedAt < REMOTE_CURSOR_TTL_MS;
+    return cursors.every(isFresh) ? cursors : cursors.filter(isFresh);
+};
 
-function useCollaborativeCode({
-    channel,
-    defaultLanguage = "javascript",
-    documentId,
-    starterCodeByLanguage,
-    userId,
-    userName = "User",
-}) {
-    const [selectedLanguage, setSelectedLanguage] = useState(defaultLanguage);
-    const [editorCode, setEditorCode] = useState("");
+function useCollaborativeCode({ channel, documentId, starterCodeByLanguage, userId, userName = "User" }) {
+    const [shared] = useState(() => new SharedCode(createClientId()));
+    // What the editor must show. Local typing does not pass through here.
+    const [shown, setShown] = useState({ text: shared.text, language: shared.language });
     const [remoteCursors, setRemoteCursors] = useState([]);
 
-    const clientIdRef = useRef(createClientId());
-    const codeRef = useRef("");
-    const languageRef = useRef(defaultLanguage);
-    const syncTimerRef = useRef(null);
-    const cursorTimerRef = useRef(null);
-    const pendingCursorRef = useRef(null);
-    const versionRef = useRef(0);
-    const latestRemoteSentAtRef = useRef(0);
-    const documentIdRef = useRef(documentId);
-    const remoteCursorMapRef = useRef(new Map());
+    const cursorRef = useRef(null);
+    const cursorMovedRef = useRef(false);
 
-    const collaborationEvents = useMemo(
-        () => new Set([CODE_CHANGE_EVENT, CODE_REQUEST_EVENT, CODE_SNAPSHOT_EVENT, LANGUAGE_CHANGE_EVENT, CURSOR_CHANGE_EVENT]),
-        []
-    );
+    // A new object every time, so the editor is overwritten even when the text equals the last one shown.
+    const show = useCallback(() => setShown({ text: shared.text, language: shared.language }), [shared]);
 
-    const publishRemoteCursors = useCallback(() => {
-        setRemoteCursors(Array.from(remoteCursorMapRef.current.values()));
+    const getCode = useCallback(() => shared.text, [shared]);
+    const handleCodeChange = useCallback((nextCode) => shared.edit(nextCode), [shared]);
+    const handleCursorChange = useCallback((cursor) => {
+        cursorRef.current = cursor;
+        cursorMovedRef.current = true;
     }, []);
-
-    const applyCode = useCallback((nextCode) => {
-        const normalizedCode = nextCode || "";
-        codeRef.current = normalizedCode;
-        setEditorCode(normalizedCode);
-    }, []);
-
-    const sendSnapshot = useCallback(
-        async (type, overrides = {}) => {
-            if (!channel || !userId) return;
-
-            try {
-                await channel.sendEvent({
-                    type,
-                    clientId: clientIdRef.current,
-                    code: overrides.code ?? codeRef.current,
-                    cursor: pendingCursorRef.current,
-                    language: overrides.language ?? languageRef.current,
-                    name: userName,
-                    senderId: userId,
-                    sentAt: Date.now(),
-                    version: ++versionRef.current,
-                });
-            } catch (error) {
-                console.warn("[code-sync] Unable to send editor sync event:", error.message);
-            }
-        },
-        [channel, userId, userName]
-    );
-
-    const sendCursorSnapshot = useCallback(
-        async (cursor) => {
-            if (!channel || !userId) return;
-
-            try {
-                await channel.sendEvent({
-                    type: CURSOR_CHANGE_EVENT,
-                    active: Boolean(cursor),
-                    clientId: clientIdRef.current,
-                    cursor,
-                    language: languageRef.current,
-                    name: userName,
-                    senderId: userId,
-                    sentAt: Date.now(),
-                });
-            } catch (error) {
-                console.warn("[code-sync] Unable to send cursor sync event:", error.message);
-            }
-        },
-        [channel, userId, userName]
-    );
-
-    const flushCursorChange = useCallback(() => {
-        cursorTimerRef.current = null;
-        sendCursorSnapshot(pendingCursorRef.current);
-    }, [sendCursorSnapshot]);
-
-    const handleCursorChange = useCallback(
-        (cursor) => {
-            pendingCursorRef.current = cursor;
-
-            if (!cursor) {
-                if (cursorTimerRef.current) {
-                    window.clearTimeout(cursorTimerRef.current);
-                    cursorTimerRef.current = null;
-                }
-
-                sendCursorSnapshot(null);
-                return;
-            }
-
-            if (!channel || !userId || cursorTimerRef.current) return;
-
-            cursorTimerRef.current = window.setTimeout(flushCursorChange, CURSOR_THROTTLE_MS);
-        },
-        [channel, flushCursorChange, sendCursorSnapshot, userId]
-    );
-
-    const flushCodeChange = useCallback(() => {
-        syncTimerRef.current = null;
-        sendSnapshot(CODE_CHANGE_EVENT);
-    }, [sendSnapshot]);
-
-    const scheduleCodeChange = useCallback(() => {
-        if (!channel || !userId) return;
-
-        if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = window.setTimeout(flushCodeChange, SYNC_DEBOUNCE_MS);
-    }, [channel, flushCodeChange, userId]);
-
-    const handleCodeChange = useCallback(
-        (nextCode) => {
-            codeRef.current = nextCode || "";
-            scheduleCodeChange();
-        },
-        [scheduleCodeChange]
-    );
 
     const changeLanguage = useCallback(
         (nextLanguage) => {
-            const nextCode = getStarterCode(starterCodeByLanguage, nextLanguage);
-
-            if (syncTimerRef.current) {
-                window.clearTimeout(syncTimerRef.current);
-                syncTimerRef.current = null;
-            }
-
-            languageRef.current = nextLanguage;
-            setSelectedLanguage(nextLanguage);
-            applyCode(nextCode);
-            sendSnapshot(LANGUAGE_CHANGE_EVENT, { code: nextCode, language: nextLanguage });
+            shared.edit(starterCodeByLanguage?.[nextLanguage] || "", nextLanguage);
+            show();
         },
-        [applyCode, sendSnapshot, starterCodeByLanguage]
+        [shared, show, starterCodeByLanguage]
     );
-
-    const resetCode = useCallback(() => {
-        const nextCode = getStarterCode(starterCodeByLanguage, languageRef.current);
-        applyCode(nextCode);
-        sendSnapshot(CODE_CHANGE_EVENT, { code: nextCode, language: languageRef.current });
-    }, [applyCode, sendSnapshot, starterCodeByLanguage]);
+    const resetCode = useCallback(() => changeLanguage(shared.language), [changeLanguage, shared]);
 
     useEffect(() => {
         if (!starterCodeByLanguage) return;
 
-        const shouldResetDocument = documentIdRef.current !== documentId;
-        const hasNoCode = codeRef.current === "";
-
-        if (shouldResetDocument) {
-            documentIdRef.current = documentId;
-            languageRef.current = defaultLanguage;
-            setSelectedLanguage(defaultLanguage);
-            remoteCursorMapRef.current.clear();
-            publishRemoteCursors();
-        }
-
-        if (shouldResetDocument || hasNoCode) {
-            applyCode(getStarterCode(starterCodeByLanguage, languageRef.current));
-        }
-    }, [applyCode, defaultLanguage, documentId, publishRemoteCursors, starterCodeByLanguage]);
+        shared.load(starterCodeByLanguage[shared.language] || "");
+        show();
+    }, [documentId, shared, show, starterCodeByLanguage]);
 
     useEffect(() => {
         if (!channel || !userId) return;
 
-        const syncRemoteCursorFromEvent = (event, { removeWhenInactive = false } = {}) => {
-            const cursorId = event.senderId || event.user?.id || event.clientId;
-            if (!cursorId) return;
+        let sayHello = true; // tell the other side what we have; if they have something newer they answer with it
+        let sendAgain = false; // the other side said hello with an older state
+        let holdUntil = 0; // after a hello, wait for the answer before sending our own typing
+        let isSending = false;
+        let budgetUsedUntil = 0;
+        let failures = 0;
 
-            if (event.active === false || !event.cursor) {
-                if (removeWhenInactive) {
-                    remoteCursorMapRef.current.delete(cursorId);
-                    publishRemoteCursors();
+        const send = async (type, payload) => {
+            isSending = true;
+            cursorMovedRef.current = false; // every event carries the cursor
+            budgetUsedUntil = Math.max(budgetUsedUntil, Date.now()) + SEND_COST_MS;
+
+            try {
+                await channel.sendEvent({
+                    ...payload,
+                    type,
+                    clientId: shared.clientId,
+                    cursor: cursorRef.current,
+                    name: userName,
+                    senderId: userId,
+                });
+                failures = 0;
+                return true;
+            } catch (error) {
+                console.warn("[code-sync] Unable to send editor sync event:", error.message);
+                failures += 1;
+                if (failures === FAILURES_BEFORE_WARNING) {
+                    toast.error("Your code is not reaching the other person right now. Still trying...", { id: "code-sync" });
                 }
-                return;
+                return false;
+            } finally {
+                isSending = false;
             }
+        };
 
-            remoteCursorMapRef.current.set(cursorId, {
-                id: cursorId,
-                language: event.language || languageRef.current,
-                name: event.name || event.user?.name || "Participant",
-                position: event.cursor.position,
-                selection: event.cursor.selection,
-                updatedAt: Number(event.sentAt) || Date.now(),
-            });
-            publishRemoteCursors();
+        const sendNext = async () => {
+            setRemoteCursors(dropStaleCursors);
+
+            const now = Date.now();
+            if (isSending || now < holdUntil || budgetUsedUntil - now > BURST_MS) return;
+
+            if (sayHello) {
+                sayHello = false;
+                holdUntil = now + REPLY_WAIT_MS;
+                if (!(await send(HELLO_EVENT, shared.latest))) sayHello = true;
+            } else if (shared.unsent) {
+                sendAgain = false;
+                if (!(await send(CODE_EVENT, shared.publish()))) shared.unsent = true;
+            } else if (sendAgain) {
+                sendAgain = false;
+                if (!(await send(CODE_EVENT, shared.latest))) sendAgain = true;
+            } else if (cursorMovedRef.current) {
+                if (!(await send(CURSOR_EVENT))) cursorMovedRef.current = true;
+            }
         };
 
         const subscription = channel.on((event) => {
-            if (!collaborationEvents.has(event.type)) return;
-            if (event.clientId === clientIdRef.current || event.senderId === userId || event.user?.id === userId) return;
+            if (event.clientId === shared.clientId) return;
 
-            if (event.type === CURSOR_CHANGE_EVENT) {
-                syncRemoteCursorFromEvent(event, { removeWhenInactive: true });
-                return;
+            if (event.type === CODE_EVENT || event.type === HELLO_EVENT) {
+                holdUntil = 0;
+                // Synchronous: a key pressed before React renders would overwrite the text that just arrived.
+                if (shared.receive(event)) flushSync(show);
+                if (event.type === HELLO_EVENT && shared.isAheadOf(event)) sendAgain = true;
             }
 
-            if (event.type === CODE_REQUEST_EVENT) {
-                sendSnapshot(CODE_SNAPSHOT_EVENT);
-                return;
+            if (event.senderId === userId) return; // my own second tab: same code, but not a second cursor
+            if (event.left) {
+                setRemoteCursors((cursors) => cursors.filter((cursor) => cursor.id !== event.senderId));
+            } else if (event.cursor) {
+                setRemoteCursors((cursors) => [
+                    ...cursors.filter((cursor) => cursor.id !== event.senderId),
+                    {
+                        id: event.senderId,
+                        name: event.name || "Participant",
+                        position: event.cursor.position,
+                        selection: event.cursor.selection,
+                        updatedAt: Date.now(),
+                    },
+                ]);
             }
-
-            syncRemoteCursorFromEvent(event);
-
-            const sentAt = Number(event.sentAt) || Date.now();
-            if (sentAt < latestRemoteSentAtRef.current) return;
-            latestRemoteSentAtRef.current = sentAt;
-
-            const nextLanguage = event.language || languageRef.current;
-            const nextCode = typeof event.code === "string" ? event.code : codeRef.current;
-
-            languageRef.current = nextLanguage;
-            setSelectedLanguage(nextLanguage);
-            applyCode(nextCode);
         });
 
-        const requestTimer = window.setTimeout(() => {
-            sendSnapshot(CODE_REQUEST_EVENT);
-        }, REQUEST_SNAPSHOT_DELAY_MS);
+        // Custom events sent while we were offline are gone, so ask again.
+        const recovery = channel.getClient().on("connection.recovered", () => {
+            sayHello = true;
+        });
+
+        const timer = window.setInterval(sendNext, TICK_MS);
 
         return () => {
-            window.clearTimeout(requestTimer);
+            window.clearInterval(timer);
             subscription.unsubscribe();
+            recovery.unsubscribe();
+            // one event, because two could arrive in the wrong order and leave a ghost cursor behind
+            if (shared.unsent) send(CODE_EVENT, { ...shared.publish(), left: true });
+            else send(CURSOR_EVENT, { left: true });
         };
-    }, [applyCode, channel, collaborationEvents, publishRemoteCursors, sendSnapshot, userId]);
-
-    useEffect(() => {
-        const staleCursorInterval = window.setInterval(() => {
-            const now = Date.now();
-            let removedCursor = false;
-
-            remoteCursorMapRef.current.forEach((cursor, cursorId) => {
-                if (now - cursor.updatedAt > REMOTE_CURSOR_TTL_MS) {
-                    remoteCursorMapRef.current.delete(cursorId);
-                    removedCursor = true;
-                }
-            });
-
-            if (removedCursor) publishRemoteCursors();
-        }, 5000);
-
-        return () => window.clearInterval(staleCursorInterval);
-    }, [publishRemoteCursors]);
-
-    useEffect(() => {
-        return () => {
-            if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
-            if (cursorTimerRef.current) window.clearTimeout(cursorTimerRef.current);
-            sendCursorSnapshot(null);
-        };
-    }, [sendCursorSnapshot]);
+    }, [channel, shared, show, userId, userName]);
 
     return {
-        code: editorCode,
-        codeRef,
+        code: shown,
+        getCode,
         handleCodeChange,
         handleCursorChange,
         remoteCursors,
         changeLanguage,
         resetCode,
-        selectedLanguage,
+        selectedLanguage: shown.language,
     };
 }
 

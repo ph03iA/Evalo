@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router";
 import { PROBLEMS } from "../data/problems";
 import Navbar from "../components/Navbar";
 
@@ -16,40 +16,43 @@ function ProblemPage() {
     const { id } = useParams();
     const navigate = useNavigate();
 
-    const [currentProblemId, setCurrentProblemId] = useState("two-sum");
+    const currentProblem = Object.values(PROBLEMS).find((problem) => problem.id === id);
+
     const [selectedLanguage, setSelectedLanguage] = useState("javascript");
-    const [code, setCode] = useState(PROBLEMS[currentProblemId].starterCode.javascript);
+    const starterCode = currentProblem?.starterCode[selectedLanguage] || "";
+
+    const [code, setCode] = useState({ text: starterCode }); // what the editor must show, typing goes to typedCodeRef
     const [output, setOutput] = useState(null);
     const [isRunning, setIsRunning] = useState(false);
-
-    const currentProblem = PROBLEMS[currentProblemId];
+    const typedCodeRef = useRef(starterCode);
+    const runRef = useRef(0); // the run whose result still belongs to the code on screen
 
     // Scroll to top when navigating to this page
     useEffect(() => {
         window.scrollTo(0, 0);
     }, [id]);
 
-    // update problem when URL param changes
-    useEffect(() => {
-        if (id && PROBLEMS[id]) {
-            setCurrentProblemId(id);
-            setCode(PROBLEMS[id].starterCode[selectedLanguage]);
-            setOutput(null);
-        }
-    }, [id, selectedLanguage]);
-
-    const handleLanguageChange = (e) => {
-        const newLang = e.target.value;
-        setSelectedLanguage(newLang);
-        setCode(currentProblem.starterCode[newLang]);
+    const showStarterCode = useCallback(() => {
+        runRef.current += 1;
+        typedCodeRef.current = starterCode;
+        setCode({ text: starterCode });
         setOutput(null);
-    };
+        setIsRunning(false);
+    }, [starterCode]);
+
+    // another problem or language: start from its template
+    useEffect(() => {
+        showStarterCode();
+    }, [showStarterCode]);
+
+    const handleCodeChange = useCallback((nextCode) => {
+        typedCodeRef.current = nextCode;
+    }, []);
 
     const handleProblemChange = (newProblemId) => navigate(`/problem/${newProblemId}`);
 
     const handleResetCode = () => {
-        setCode(currentProblem.starterCode[selectedLanguage]);
-        setOutput(null);
+        showStarterCode();
         toast.success("Code reset to starter template");
     };
 
@@ -93,10 +96,13 @@ function ProblemPage() {
     };
 
     const handleRunCode = async () => {
+        const run = ++runRef.current;
         setIsRunning(true);
         setOutput(null);
 
-        const result = await executeCode(selectedLanguage, code);
+        const result = await executeCode(selectedLanguage, typedCodeRef.current);
+        if (run !== runRef.current) return; // the problem, language or template changed meanwhile
+
         setOutput(result);
         setIsRunning(false);
 
@@ -117,6 +123,8 @@ function ProblemPage() {
         }
     };
 
+    if (!currentProblem) return <Navigate to="/problems" replace />;
+
     return (
         <div className="h-screen bg-[#030303] flex flex-col overflow-hidden">
             <Navbar />
@@ -128,7 +136,7 @@ function ProblemPage() {
                         <div className="h-full overflow-hidden p-1">
                             <ProblemDescription
                                 problem={currentProblem}
-                                currentProblemId={currentProblemId}
+                                currentProblemId={currentProblem.id}
                                 onProblemChange={handleProblemChange}
                                 allProblems={Object.values(PROBLEMS)}
                             />
@@ -147,8 +155,8 @@ function ProblemPage() {
                                         selectedLanguage={selectedLanguage}
                                         code={code}
                                         isRunning={isRunning}
-                                        onLanguageChange={handleLanguageChange}
-                                        onCodeChange={setCode}
+                                        onLanguageChange={(e) => setSelectedLanguage(e.target.value)}
+                                        onCodeChange={handleCodeChange}
                                         onRunCode={handleRunCode}
                                         onReset={handleResetCode}
                                     />
