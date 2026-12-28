@@ -169,7 +169,7 @@ evalo/
 2. Navigate to the Dashboard
 3. Click "Create Session"
 4. Select a coding problem
-5. Share the session link with the candidate
+5. Click "Copy invite link" and send the link to the candidate
 
 ### Joining a Session
 
