@@ -26,6 +26,11 @@ const sessionSchema = new mongoose.Schema({
         enum: ["active", "completed"],
         default: "active"
     },
+    //what the two people share (a Yjs document) while nobody is in the session, see lib/live.js
+    shared: {
+        type: Buffer,
+        select: false
+    },
     //stream video call id 
     callId: {
         type: String,

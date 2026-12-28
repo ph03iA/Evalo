@@ -7,7 +7,7 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 ## ✨ Features
 
 ### 🎯 Real-Time Collaboration
-- **Live Code Editing**: Multiple users can edit code simultaneously with instant synchronization
+- **Live Code Editing**: Both people can type at the same time, even in the same line. Nothing is lost when the connection breaks or the page is refreshed
 - **Live Cursor Tracking**: See where other participants are typing in real-time with color-coded cursors
 - **Synchronized Sessions**: All changes are instantly reflected across all connected participants
 
@@ -150,6 +150,7 @@ evalo/
 - **Tailwind CSS** - Styling
 - **React Router** - Routing
 - **TanStack Query** - Data fetching and caching
+- **Yjs** - Merges what both people type (the backend uses it too)
 - **Stream.io** - Video calls and chat
 
 ### Backend
@@ -158,6 +159,7 @@ evalo/
 - **MongoDB** - Database
 - **Mongoose** - ODM for MongoDB
 - **Google OAuth 2.0** - Sign-in, the login itself is a signed cookie made by the backend
+- **ws** - Live connection (WebSocket) between the two people of a session
 - **Stream.io** - Video and chat backend
 
 ## 🎮 Usage
@@ -217,6 +219,15 @@ curl -X POST http://localhost:2000/api/v2/packages -H "Content-Type: application
 
 Piston has no login, so the command above opens it to the same machine only. If the backend runs somewhere else, let only the backend reach port 2000, never the whole internet.
 
+### Live Connection
+
+The backend passes everything that the two people type to each other over a WebSocket. It needs no setup, but two things matter when you host it:
+
+- Run **one** backend process. A second one would not know the people who are connected to the first.
+- Your own proxy in front of the backend must let WebSockets through.
+
+The code stays in the memory of the backend while somebody is in the session. When everybody has left, it waits in MongoDB, and it is deleted when the host ends the session.
+
 ### Video Calls
 
 Stream.io is used for video communication. Configure your Stream.io credentials in the backend environment variables.
@@ -240,6 +251,7 @@ MongoDB is used for storing sessions and user data. Ensure your MongoDB connecti
 - `POST /api/sessions` - Create a new session
 - `POST /api/sessions/:id/join` - Join a session
 - `POST /api/sessions/:id/end` - End a session
+- `WebSocket /api/sessions/:id/live` - Live connection of the two people in a session
 
 ### Chat
 - `GET /api/chat/token` - Get Stream.io token for chat

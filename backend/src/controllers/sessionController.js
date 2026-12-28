@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { closeRoom } from "../lib/live.js";
 import { chatClient, streamClient } from "../lib/stream.js";
 import Session from "../models/Session.js";
 
@@ -180,7 +181,8 @@ export async function endSession(req, res) {
 
         //saved first: a Stream failure below must not keep the session open forever
         session.status = "completed";
-        await session.save();
+        await Session.updateOne({ _id: id }, { status: "completed", $unset: { shared: 1 } });
+        closeRoom(id);
 
         //delete video call and chat channel
         const deletions = await Promise.allSettled([

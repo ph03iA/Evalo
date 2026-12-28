@@ -92,15 +92,11 @@ test("no session is saved when Stream fails, or it would stay in the lobby witho
 });
 
 test("a session ends even when Stream fails", async () => {
-    const host = person();
-    const session = new Session({ problem: "Two Sum", difficulty: "easy", host: host._id, callId: "call" });
-    const save = mock.method(session, "save", async () => {});
-    mock.method(Session, "findById", async () => session);
+    const row = storeSession();
     call.delete = streamIsDown;
 
-    const res = await send(endSession, { params: { id: session._id }, user: host });
+    const res = await send(endSession, { params: { id: row._id.toString() }, user: { _id: row.host } });
 
     assert.equal(res.code, 200);
-    assert.equal(session.status, "completed");
-    assert.equal(save.mock.callCount(), 1);
+    assert.equal(row.status, "completed");
 });
