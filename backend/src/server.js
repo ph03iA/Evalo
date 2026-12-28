@@ -4,8 +4,6 @@ import { ENV } from "./lib/env.js"
 import { startKeepAlive } from "./lib/keepAlive.js"
 import { connectDB } from "./lib/db.js"
 import cors from "cors"
-import { serve } from "inngest/express"
-import { inngest, functions } from "./lib/injest.js"
 import { clerkMiddleware } from '@clerk/express'
 import chatRoutes from "./routes/chatRoutes.js"
 import sessionRoutes from "./routes/sessionRoutes.js"
@@ -32,7 +30,6 @@ app.use(clerkMiddleware({
     publishableKey: ENV.CLERK_PUBLISHABLE_KEY,
     secretKey: ENV.CLERK_SECRET_KEY,
 })); // this will add auth field to rewquest object: req.auth()
-app.use("/api/inngest", serve({ client: inngest, functions }));
 app.use("/api/chat", chatRoutes);
 app.use("/api/sessions", sessionRoutes);
 

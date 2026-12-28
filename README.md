@@ -85,10 +85,6 @@ Evalo is a modern platform for conducting technical interviews with real-time co
    # Stream.io Configuration
    STREAM_API_KEY=your_stream_api_key
    STREAM_API_SECRET=your_stream_api_secret
-   
-   # Inngest Configuration (optional)
-   INNGEST_EVENT_KEY=your_inngest_event_key
-   INNGEST_SIGNING_KEY=your_inngest_signing_key
    ```
 
    Create a `.env` file in the `frontend` directory:
