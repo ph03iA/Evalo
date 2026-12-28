@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 const sessionSchema = new mongoose.Schema({
     problem: {
         type: String,
-        required: true
+        required: true,
+        maxlength: 100 // shown to everyone in the lobby
     },
     difficulty: {
         type: String,
