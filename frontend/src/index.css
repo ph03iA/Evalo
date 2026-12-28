@@ -1,7 +1,93 @@
 @import "tailwindcss";
 
 @plugin "daisyui" {
-    themes: all;
+    themes: false;
+}
+
+/* Ink on white, or chalk on slate when the visitor's computer is set to dark. Color always means something:
+   accent = you, secondary = the other person, success and error = how something ended. */
+@plugin "daisyui/theme" {
+    name: "evalo-light";
+    default: true;
+    color-scheme: light;
+    --color-base-100: #ffffff;
+    --color-base-200: #f2f3f5;
+    --color-base-300: #dfe1e6;
+    --color-base-content: #191c22;
+    --color-primary: #191c22;
+    --color-primary-content: #ffffff;
+    --color-secondary: #e9682a;
+    --color-secondary-content: #191c22;
+    --color-accent: #2a5bd7;
+    --color-accent-content: #ffffff;
+    --color-success: #13733f;
+    --color-success-content: #ffffff;
+    --color-error: #c22f29;
+    --color-error-content: #ffffff;
+    --radius-selector: 0.375rem;
+    --radius-field: 0.5rem;
+    --radius-box: 0.75rem;
+    --size-selector: 0.25rem;
+    --size-field: 0.25rem;
+    --border: 1px;
+    --depth: 0;
+    --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+    name: "evalo-dark";
+    prefersdark: true;
+    color-scheme: dark;
+    --color-base-100: #171a20;
+    --color-base-200: #21252d;
+    --color-base-300: #333944;
+    --color-base-content: #eceef2;
+    --color-primary: #eceef2;
+    --color-primary-content: #171a20;
+    --color-secondary: #ff9d66;
+    --color-secondary-content: #171a20;
+    --color-accent: #86a9ff;
+    --color-accent-content: #171a20;
+    --color-success: #5bcb91;
+    --color-success-content: #171a20;
+    --color-error: #ff8078;
+    --color-error-content: #171a20;
+}
+
+@theme {
+    --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+    --font-mono--font-feature-settings: "calt" 0; /* else it draws >= and !== as one sign */
+}
+
+* {
+    scrollbar-width: thin;
+}
+
+/* the keyboard focus is blue, like the own cursor in the code editor */
+:focus-visible,
+:focus-within {
+    outline-color: var(--color-accent);
+}
+
+.input,
+.select,
+.textarea {
+    outline-offset: -1px;
+}
+
+/* bigger buttons and fields for fingers */
+@media (pointer: coarse) {
+    :root {
+        --size-field: 0.28125rem;
+    }
+
+    /* an iPhone zooms in on a field with smaller text */
+    .input,
+    .select,
+    .textarea {
+        font-size: 1rem;
+    }
 }
 
 .monaco-editor .evalo-remote-selection {

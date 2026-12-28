@@ -31,7 +31,17 @@ function App() {
         <Route path="/session/:id" element={user ? <SessionPage /> : <GoToSignIn />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <Toaster toastOptions={{ duration: 3000 }} />
+      <Toaster
+        containerStyle={{ top: 4 }} // over the navigation bar, not over the page
+        toastOptions={{
+          duration: 3000,
+          style: {
+            background: "var(--color-base-100)",
+            color: "var(--color-base-content)",
+            border: "1px solid var(--color-base-300)",
+          },
+        }}
+      />
     </>
   );
 }
