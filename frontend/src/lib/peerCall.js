@@ -191,7 +191,7 @@ export class PeerCall {
 
     // tells the other page what is turned on: a camera that is off looks like a frozen picture
     const channel = peer.createDataChannel("media", { negotiated: true, id: 0 });
-    channel.onopen = () => this.#publish();
+    channel.onopen = () => !this.#isClosed && this.#publish(); // it can open while the person leaves
     channel.onmessage = ({ data }) => {
       const { mic, camera, screen } = JSON.parse(data) ?? {};
       const [sound, picture] = peer.getReceivers().map(({ track }) => track);

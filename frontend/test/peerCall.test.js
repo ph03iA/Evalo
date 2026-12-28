@@ -24,7 +24,11 @@ class FakePeer {
     return this.channel;
   }
   addTransceiver(kind) {
-    const sender = { track: null, replaceTrack: async (next) => void (sender.track = next) };
+    const replaceTrack = async (next) => {
+      if (this.connectionState === "closed") throw new Error("used after close()");
+      sender.track = next;
+    };
+    const sender = { track: null, replaceTrack };
     this.transceivers.push({ sender, receiver: { track: track(kind) } });
   }
   getTransceivers() {
@@ -209,6 +213,14 @@ test("a missing camera does not cost the microphone", async () => {
 
   assert.deepEqual(await call.openDevices(), ["camera"]);
   assert.equal(call.isOn("mic"), true);
+});
+
+test("leaving in the moment the call starts is no error", async () => {
+  const { call } = newRoom().enter("host");
+  await manyMessages();
+  call.close();
+  peers[0].channel.onopen();
+  await manyMessages();
 });
 
 test("who leaves while the browser asks for the camera is not filmed", async () => {
