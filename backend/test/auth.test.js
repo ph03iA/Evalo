@@ -1,4 +1,4 @@
-// The real sign-in routes on a local port. Google, Stream and the users collection are replaced.
+// The real sign-in routes on a local port. Google and the users collection are replaced.
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, mock, test } from "node:test";
 import express from "express";
@@ -8,15 +8,12 @@ import jwt from "jsonwebtoken";
 Object.assign(process.env, {
     NODE_ENV: "test",
     CLIENT_URL: "http://page.test",
-    STREAM_API_KEY: "test",
-    STREAM_API_SECRET: "test",
     GOOGLE_CLIENT_ID: "client-id",
     GOOGLE_CLIENT_SECRET: "client-secret",
     SESSION_SECRET: "a-secret-of-more-than-32-characters",
 });
 
 const { default: User } = await import("../src/models/User.js");
-const { chatClient } = await import("../src/lib/stream.js");
 const { default: authRoutes } = await import("../src/routes/authRoutes.js");
 
 const realFetch = globalThis.fetch;
@@ -40,7 +37,6 @@ beforeEach(() => {
         if (!String(url).startsWith("https://oauth2.googleapis.com/")) return realFetch(url, options);
         return Response.json({ id_token: jwt.sign(google, "only Google knows this") });
     });
-    mock.method(chatClient, "upsertUser", async () => {});
     mock.method(console, "error", () => {});
 
     // like MongoDB: { googleId: null } also finds rows without the field, and the collation ignores upper and lower case
@@ -96,14 +92,6 @@ test("an answer from Google that this browser did not ask for signs nobody in", 
         assert.equal(cookieOf(response, "evalo_login"), undefined);
     }
     assert.equal(users.length, 0);
-});
-
-test("nobody is signed in while Stream does not know the person", async () => {
-    mock.method(chatClient, "upsertUser", async () => {
-        throw new Error("Stream is down");
-    });
-
-    assert.equal((await signIn()).login, undefined);
 });
 
 test("an account from before Google sign-in is kept, whatever the case of the address", async () => {

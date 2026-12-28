@@ -2,7 +2,6 @@ import { randomBytes } from "crypto";
 import jwt from "jsonwebtoken";
 import { ENV } from "../lib/env.js";
 import { cookieOptions, endLogin, readCookie, startLogin } from "../lib/login.js";
-import { chatClient } from "../lib/stream.js";
 import User from "../models/User.js";
 
 const STATE_COOKIE = "evalo_google_state";
@@ -29,7 +28,6 @@ const saveUser = async ({ sub: googleId, email, email_verified, name, picture })
 
     user.set({ googleId, email, name: name || "User", profilePicture: picture || "" });
     await user.save();
-    await chatClient.upsertUser({ id: user.id, name: user.name, image: user.profilePicture });
     return user;
 };
 
