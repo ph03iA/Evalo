@@ -63,7 +63,7 @@ function DashboardPage() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-12">
           <StatsCards
             activeSessionsCount={activeSessions.length}
-            recentSessionsCount={recentSessions.length}
+            finishedSessionsCount={recentSessionsData?.total ?? 0}
           />
           <ActiveSessions
             sessions={activeSessions}

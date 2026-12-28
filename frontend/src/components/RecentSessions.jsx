@@ -7,7 +7,6 @@ function RecentSessions({ sessions, isLoading }) {
     <div className="bg-[#080808] border border-white/5 rounded-2xl p-6 md:p-8">
       <div className="flex items-center justify-between mb-8 pb-6 border-b border-white/5">
         <h2 className="text-xl font-medium text-white tracking-tight">Session History</h2>
-        <button className="text-xs text-zinc-500 hover:text-white transition-colors cursor-pointer">View All</button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
