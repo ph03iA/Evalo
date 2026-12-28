@@ -22,6 +22,8 @@ export const ENV = {
     STREAM_API_KEY: process.env.STREAM_API_KEY,
     STREAM_API_SECRET: process.env.STREAM_API_SECRET,
     PISTON_URL: process.env.PISTON_URL,
+    TURN_URLS: process.env.TURN_URLS,
+    TURN_SECRET: process.env.TURN_SECRET,
     RENDER_EXTERNAL_URL: process.env.RENDER_EXTERNAL_URL,
     KEEP_ALIVE_ENABLED: process.env.KEEP_ALIVE_ENABLED ?? (isRenderWebService ? "true" : "false"),
     KEEP_ALIVE_URL: process.env.KEEP_ALIVE_URL || process.env.RENDER_EXTERNAL_URL,

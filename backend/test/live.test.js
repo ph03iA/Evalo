@@ -1,5 +1,6 @@
 // Real connections on a local port. Only the database is replaced.
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { connect as connectRaw } from "node:net";
@@ -13,6 +14,7 @@ import * as Y from "yjs";
 Object.assign(process.env, { CLIENT_URL: "http://page.test", SESSION_SECRET: "a-secret-of-more-than-32-characters" });
 
 const { default: Session } = await import("../src/models/Session.js");
+const { ENV } = await import("../src/lib/env.js");
 const { closeRoom, startLive } = await import("../src/lib/live.js");
 
 const [ann, bob, eve] = ["Ann", "Bob", "Eve"].map((name) => ({ _id: new Types.ObjectId(), name }));
@@ -146,6 +148,33 @@ test("who comes back while the code is still being saved gets the newest code", 
     await a.closed;
 
     assert.equal((await connect(ann).next("change")).text, "newest");
+});
+
+test("a message about the video call goes to the other person only", { timeout: 5000 }, async () => {
+    const [a, b] = [connect(ann), connect(bob)];
+    await Promise.all([a.next("welcome"), b.next("welcome")]);
+
+    a.say(JSON.stringify({ type: "call", wanted: true }));
+    b.say(JSON.stringify({ type: "call", id: 1 }));
+
+    assert.deepEqual(await b.next("call"), { type: "call", wanted: true });
+    assert.deepEqual(await a.next("call"), { type: "call", id: 1 }); // and not her own
+});
+
+test("our own relay gets a password that it can check and that runs out", { timeout: 5000 }, async () => {
+    Object.assign(ENV, { TURN_URLS: "turn:relay.test:3478,turn:relay.test:3478?transport=tcp", TURN_SECRET: "north" });
+    try {
+        const [{ urls, username, credential }] = (await connect(ann).next("welcome")).iceServers;
+        const [until, id] = username.split(":");
+
+        assert.deepEqual(urls, ["turn:relay.test:3478", "turn:relay.test:3478?transport=tcp"]);
+        assert.equal(id, ann._id.toString());
+        assert.ok(until * 1000 > Date.now() + 3_600_000);
+        // the rule of coturn: base64(hmac(secret, username))
+        assert.equal(credential, createHmac("sha1", "north").update(username).digest("base64"));
+    } finally {
+        Object.assign(ENV, { TURN_URLS: undefined, TURN_SECRET: undefined });
+    }
 });
 
 test("a second tab takes over from the first", { timeout: 5000 }, async () => {

@@ -2,6 +2,7 @@ import { WebSocketServer } from "ws";
 import * as Y from "yjs";
 import Session from "../models/Session.js";
 import { ENV } from "./env.js";
+import { iceServers } from "./iceServers.js";
 import { readLogin } from "./login.js";
 
 // frontend/src/lib/live.js knows these numbers too
@@ -94,7 +95,7 @@ async function enter(socket, sessionId, userId) {
     });
 
     socket.send(Y.encodeStateAsUpdate(room.shared));
-    tell([person], { type: "welcome" });
+    tell([person], { type: "welcome", iceServers: iceServers(userId) });
     tellWhoIsHere(room);
 }
 
@@ -113,6 +114,7 @@ function receive(room, person, message) {
         person.cursor = message.cursor;
         tell(others(room, person), { type: "cursor", id: person.id, name: person.name, cursor: person.cursor });
     }
+    if (message.type === "call") tell(others(room, person), message); // how the two browsers find each other
 }
 
 // the last person left: their work waits in the database until somebody comes back
