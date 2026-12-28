@@ -1,22 +1,33 @@
 import Editor, { loader } from "@monaco-editor/react";
-import { Loader2, Play, RefreshCw, Code2, ChevronDown } from "lucide-react";
+import { Loader2, Play, RotateCcw } from "lucide-react";
 import { memo, useCallback, useEffect, useRef } from "react";
 import { LANGUAGE_CONFIG } from "../data/problems";
+import { useIsDark } from "../hooks/useIsDark";
 import { diffRange } from "../lib/codeSync";
 
 // the editor comes from our own site instead of a CDN, see copy-own-files.js
 loader.config({ paths: { vs: "/vendor/monaco/vs" } });
 
+const isTouch = window.matchMedia("(pointer: coarse)").matches;
+
 const EDITOR_OPTIONS = {
-    fontSize: 14,
-    fontFamily: "'JetBrains Mono', monospace",
+    fontSize: isTouch ? 16 : 14, // an iPhone zooms in on anything smaller
+    fontFamily: "'JetBrains Mono Variable', monospace",
+    "bracketPairColorization.enabled": false,
+    showUnused: false,
+    wordWrap: isTouch ? "on" : "off",
     lineNumbers: "on",
+    lineNumbersMinChars: 3,
+    glyphMargin: false,
+    overviewRulerBorder: false,
+    hideCursorInOverviewRuler: true,
     minimap: { enabled: false },
     scrollBeyondLastLine: false,
     automaticLayout: true,
     padding: { top: 20 },
     cursorSmoothCaretAnimation: "on",
     renderLineHighlight: "all",
+    renderLineHighlightOnlyWhenFocus: true,
     smoothScrolling: true,
     scrollbar: {
         verticalScrollbarSize: 8,
@@ -24,39 +35,49 @@ const EDITOR_OPTIONS = {
     },
 };
 
-const CURSOR_COLORS = [
-    { color: "#34d399", selection: "rgba(52, 211, 153, 0.24)", text: "#022c22" },
-    { color: "#60a5fa", selection: "rgba(96, 165, 250, 0.24)", text: "#061b3a" },
-    { color: "#f472b6", selection: "rgba(244, 114, 182, 0.24)", text: "#3b0622" },
-    { color: "#fbbf24", selection: "rgba(251, 191, 36, 0.24)", text: "#2d1f02" },
-    { color: "#a78bfa", selection: "rgba(167, 139, 250, 0.24)", text: "#21124a" },
-    { color: "#2dd4bf", selection: "rgba(45, 212, 191, 0.24)", text: "#042f2e" },
-];
-
-const hashValue = (value) => {
-    const text = String(value || "participant");
-    let hash = 0;
-
-    for (let index = 0; index < text.length; index += 1) {
-        hash = (hash * 31 + text.charCodeAt(index)) >>> 0;
-    }
-
-    return hash;
+// the colors of index.css, which the editor cannot read
+const THEMES = {
+    "evalo-light": {
+        base: "vs",
+        rules: [
+            { token: "keyword", foreground: "7c3aad" },
+            { token: "string", foreground: "13733f" },
+            { token: "number", foreground: "0e6f80" },
+            { token: "comment", foreground: "666d7a" },
+        ],
+        colors: {
+            "editor.background": "#ffffff",
+            "editor.foreground": "#191c22",
+            "editor.lineHighlightBackground": "#f2f3f5",
+            "editor.lineHighlightBorder": "#f2f3f5",
+            "editor.selectionBackground": "#2a5bd740",
+            "editorCursor.foreground": "#2a5bd7",
+            "editorLineNumber.foreground": "#7d838f",
+            "editorLineNumber.activeForeground": "#191c22",
+        },
+    },
+    "evalo-dark": {
+        base: "vs-dark",
+        rules: [
+            { token: "keyword", foreground: "c9a6f5" },
+            { token: "string", foreground: "83d3a7" },
+            { token: "number", foreground: "7fcad8" },
+            { token: "comment", foreground: "939ba9" },
+        ],
+        colors: {
+            "editor.background": "#171a20",
+            "editor.foreground": "#eceef2",
+            "editor.lineHighlightBackground": "#21252d",
+            "editor.lineHighlightBorder": "#21252d",
+            "editor.selectionBackground": "#86a9ff40",
+            "editorCursor.foreground": "#86a9ff",
+            "editorLineNumber.foreground": "#6b7280",
+            "editorLineNumber.activeForeground": "#eceef2",
+        },
+    },
 };
-
-const getCursorPresentation = (id) => {
-    const hash = hashValue(id);
-    const colorSet = CURSOR_COLORS[hash % CURSOR_COLORS.length];
-
-    return {
-        ...colorSet,
-        className: `evalo-remote-cursor-${hash.toString(36)}`,
-    };
-};
-
-const getCursorDisplayName = (name) => {
-    const displayName = String(name || "Participant").trim();
-    return displayName.length > 32 ? `${displayName.slice(0, 29)}...` : displayName || "Participant";
+const defineThemes = (monaco) => {
+    for (const [name, theme] of Object.entries(THEMES)) monaco.editor.defineTheme(name, { inherit: true, ...theme });
 };
 
 /** `code` is { text }: pass a new object whenever the editor must be overwritten. Typing goes out through onCodeChange. */
@@ -76,9 +97,9 @@ function CodeEditorPanel({
     const cursorDecorationsRef = useRef(null);
     const cursorDecorationIdsRef = useRef([]);
     const cursorWidgetsRef = useRef(new Map());
-    const cursorStyleElementRef = useRef(null);
     const editorDisposablesRef = useRef([]);
     const isApplyingExternalValueRef = useRef(false);
+    const isDark = useIsDark();
 
     // The editor wrapper keeps the first onMount it gets, so everything it uses must be read from refs.
     const codeRef = useRef(code);
@@ -86,32 +107,6 @@ function CodeEditorPanel({
     useEffect(() => {
         onCursorChangeRef.current = onCursorChange;
     }, [onCursorChange]);
-
-    const syncCursorStyles = useCallback((presentations) => {
-        if (typeof document === "undefined") return;
-
-        if (!cursorStyleElementRef.current) {
-            const styleElement = document.createElement("style");
-            styleElement.setAttribute("data-evalo-remote-cursors", "true");
-            document.head.appendChild(styleElement);
-            cursorStyleElementRef.current = styleElement;
-        }
-
-        cursorStyleElementRef.current.textContent = Array.from(presentations.values())
-            .map(
-                ({ className, color, selection }) => `
-.monaco-editor .evalo-remote-cursor-caret.${className} {
-    border-left-color: ${color};
-    box-shadow: 0 0 10px ${selection};
-}
-
-.monaco-editor .evalo-remote-selection.${className} {
-    background: ${selection};
-}
-`
-            )
-            .join("\n");
-    }, []);
 
     const clampPosition = useCallback((position) => {
         const editor = editorRef.current;
@@ -170,41 +165,19 @@ function CodeEditorPanel({
         });
     }, []);
 
-    const updateCursorWidgetNode = useCallback((node, cursor, presentation) => {
-        const label = node.querySelector("[data-cursor-label]");
-
-        node.className = `evalo-remote-cursor-label ${presentation.className}`;
-        node.style.setProperty("--evalo-cursor-color", presentation.color);
-        node.style.setProperty("--evalo-cursor-text", presentation.text);
-
-        if (label) {
-            label.textContent = getCursorDisplayName(cursor.name);
-        }
-    }, []);
-
-    const getCursorWidget = useCallback((cursor, presentation) => {
-        const editor = editorRef.current;
+    const getCursorWidget = useCallback((cursor) => {
         const monaco = monacoRef.current;
-        if (!editor || !monaco) return null;
 
-        const widgetId = `evalo-remote-cursor-${cursor.id}`;
         const existingWidget = cursorWidgetsRef.current.get(cursor.id);
-
-        if (existingWidget) {
-            updateCursorWidgetNode(existingWidget.node, cursor, presentation);
-            return existingWidget;
-        }
+        if (existingWidget) return existingWidget;
 
         const node = document.createElement("div");
-        const label = document.createElement("span");
-        label.setAttribute("data-cursor-label", "true");
-        node.appendChild(label);
-        updateCursorWidgetNode(node, cursor, presentation);
+        node.className = "evalo-remote-cursor-label";
+        node.textContent = cursor.name;
 
         const widget = {
-            node,
             position: cursor.position,
-            getId: () => widgetId,
+            getId: () => `evalo-remote-cursor-${cursor.id}`,
             getDomNode: () => node,
             getPosition: () => ({
                 position: widget.position,
@@ -216,10 +189,10 @@ function CodeEditorPanel({
         };
 
         cursorWidgetsRef.current.set(cursor.id, widget);
-        editor.addContentWidget(widget);
+        editorRef.current.addContentWidget(widget);
 
         return widget;
-    }, [updateCursorWidgetNode]);
+    }, []);
 
     const applyExternalValue = useCallback((nextValue) => {
         const editor = editorRef.current;
@@ -253,7 +226,6 @@ function CodeEditorPanel({
         if (!editor || !monaco || !model) return;
 
         const visibleCursorIds = new Set();
-        const visibleCursorPresentations = new Map();
         const decorations = [];
 
         remoteCursors
@@ -262,37 +234,26 @@ function CodeEditorPanel({
                 if (!position) return;
 
                 visibleCursorIds.add(cursor.id);
-                const presentation = getCursorPresentation(cursor.id);
-                visibleCursorPresentations.set(presentation.className, presentation);
-
                 const selectionRange = getNormalizedSelectionRange(cursor.selection, monaco);
                 if (selectionRange) {
                     decorations.push({
                         range: selectionRange,
-                        options: {
-                            className: `evalo-remote-selection ${presentation.className}`,
-                        },
+                        options: { className: "evalo-remote-selection" },
                     });
                 }
 
                 decorations.push({
                     range: new monaco.Range(position.lineNumber, position.column, position.lineNumber, position.column),
                     options: {
-                        beforeContentClassName: `evalo-remote-cursor-caret ${presentation.className}`,
+                        beforeContentClassName: "evalo-remote-cursor-caret",
                         stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
                     },
                 });
 
-                const widget = getCursorWidget({
-                    ...cursor,
-                    name: getCursorDisplayName(cursor.name),
-                    position,
-                }, presentation);
-
-                if (widget) {
-                    widget.position = position;
-                    editor.layoutContentWidget(widget);
-                }
+                const widget = getCursorWidget(cursor);
+                widget.position = position;
+                editor.layoutContentWidget(widget);
+                for (const fadeOut of widget.getDomNode().getAnimations()) fadeOut.currentTime = 0; // show the name again
             });
 
         cursorWidgetsRef.current.forEach((widget, cursorId) => {
@@ -302,14 +263,12 @@ function CodeEditorPanel({
             }
         });
 
-        syncCursorStyles(visibleCursorPresentations);
-
         if (cursorDecorationsRef.current) {
             cursorDecorationsRef.current.set(decorations);
         } else {
             cursorDecorationIdsRef.current = editor.deltaDecorations(cursorDecorationIdsRef.current, decorations);
         }
-    }, [clampPosition, getCursorWidget, getNormalizedSelectionRange, remoteCursors, selectedLanguage, syncCursorStyles]);
+    }, [clampPosition, getCursorWidget, getNormalizedSelectionRange, remoteCursors, selectedLanguage]);
 
     const handleEditorChange = useCallback(
         (value) => {
@@ -325,18 +284,8 @@ function CodeEditorPanel({
             monacoRef.current = monaco;
             cursorDecorationsRef.current = editor.createDecorationsCollection?.([]);
 
-            // Custom theme to match the app
-            monaco.editor.defineTheme("custom-dark", {
-                base: "vs-dark",
-                inherit: true,
-                rules: [],
-                colors: {
-                    "editor.background": "#0a0a0a",
-                    "editor.lineHighlightBackground": "#18181b",
-                    "editorLineNumber.foreground": "#52525b",
-                },
-            });
-            monaco.editor.setTheme("custom-dark");
+            // it measured the letters of another font when ours was still loading
+            document.fonts.load("1rem 'JetBrains Mono Variable'").then(() => monaco.editor.remeasureFonts());
 
             // Windows would use CRLF, and then the same code never compares equal on two machines.
             editor.getModel().setEOL(monaco.editor.EndOfLineSequence.LF);
@@ -357,8 +306,6 @@ function CodeEditorPanel({
         cursorWidgetsRef.current.forEach((widget) => editorRef.current?.removeContentWidget(widget));
         cursorWidgetsRef.current.clear();
         cursorDecorationsRef.current?.clear();
-        cursorStyleElementRef.current?.remove();
-        cursorStyleElementRef.current = null;
     }, []);
 
     useEffect(() => {
@@ -366,79 +313,40 @@ function CodeEditorPanel({
     }, [disposeEditorResources]);
 
     return (
-        <div className="h-full flex flex-col bg-[#0a0a0a] rounded-xl overflow-hidden border border-zinc-800">
-            {/* Toolbar */}
-            <div className="h-14 px-4 flex items-center justify-between border-b border-white/5 bg-[#0a0a0a]">
-                <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#030303] border border-white/5 text-zinc-400">
-                        <Code2 className="w-4 h-4 text-emerald-500" />
-                        <span className="text-xs font-medium text-white">Editor</span>
-                    </div>
+        <section aria-label="Code" className="flex h-full flex-col">
+            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-base-300 px-4">
+                <label className="select -ml-3 w-auto select-ghost text-sm font-medium select-sm">
+                    <img src={LANGUAGE_CONFIG[selectedLanguage]?.icon} alt="" className="size-4" />
+                    <select value={selectedLanguage} onChange={onLanguageChange} aria-label="Language">
+                        {Object.entries(LANGUAGE_CONFIG).map(([key, lang]) => (
+                            <option key={key} value={key}>
+                                {lang.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
 
-                    <div className="h-4 w-px bg-white/5" />
-
-                    <div className="relative group">
-                        <select
-                            className="appearance-none bg-transparent pl-8 pr-8 py-1.5 text-sm font-medium text-zinc-300 hover:text-white outline-none cursor-pointer transition-colors"
-                            value={selectedLanguage}
-                            onChange={onLanguageChange}
-                        >
-                            {Object.entries(LANGUAGE_CONFIG).map(([key, lang]) => (
-                                <option key={key} value={key} className="bg-[#0a0a0a]">
-                                    {lang.name}
-                                </option>
-                            ))}
-                        </select>
-                        <img
-                            src={LANGUAGE_CONFIG[selectedLanguage]?.icon}
-                            alt="lang"
-                            className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 transition-all"
-                        />
-                        <ChevronDown className="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    <button
-                        onClick={onReset}
-                        className="p-2 text-zinc-500 hover:text-white hover:bg-white/5 rounded-lg transition-colors cursor-pointer"
-                        title="Reset Code"
-                    >
-                        <RefreshCw className="w-4 h-4" />
-                    </button>
-                    <button
-                        onClick={onRunCode}
-                        disabled={isRunning}
-                        className="group relative inline-flex items-center justify-center gap-2 px-6 py-2 text-sm font-semibold text-white transition-all duration-200 bg-emerald-500 rounded-lg hover:bg-emerald-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-[#0a0a0a] focus:ring-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20 cursor-pointer"
-                    >
-                        {isRunning ? (
-                            <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Running...</span>
-                            </>
-                        ) : (
-                            <>
-                                <Play className="w-4 h-4 fill-white" />
-                                <span>Run</span>
-                            </>
-                        )}
-                    </button>
-                </div>
+                <button onClick={onReset} title="Reset code" aria-label="Reset code" className="btn btn-square ml-auto btn-ghost btn-sm">
+                    <RotateCcw className="size-4" />
+                </button>
+                <button onClick={onRunCode} disabled={isRunning} className="btn text-sm btn-primary btn-sm">
+                    {isRunning ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-3.5 fill-current" />}
+                    {isRunning ? "Running" : "Run"}
+                </button>
             </div>
 
-            {/* Editor Area */}
-            <div className="flex-1 overflow-hidden relative group">
+            <div className="min-h-0 flex-1">
                 <Editor
-                    height="100%"
                     language={LANGUAGE_CONFIG[selectedLanguage]?.monacoLang}
                     defaultValue={code.text}
                     onChange={handleEditorChange}
-                    theme="vs-dark"
+                    theme={isDark ? "evalo-dark" : "evalo-light"}
                     options={EDITOR_OPTIONS}
+                    beforeMount={defineThemes}
                     onMount={handleEditorMount}
                 />
             </div>
-        </div>
+        </section>
     );
 }
 
