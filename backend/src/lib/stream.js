@@ -12,13 +12,3 @@ if(!apiKey || !apiSecret){
 }
 export const streamClient =  new StreamClient(apiKey, apiSecret); //this is for video calls features
 export const chatClient = StreamChat.getInstance(apiKey, apiSecret); //will be used for chat messaging features
-
-
-export const upsertStreamUser = async(userData) =>{
-    try{
-        await chatClient.upsertUser(userData);
-        console.log("Stream user upserted succesfully", userData);
-    } catch(error){
-        console.error("Error upserting Stream user", error);
-    }
-}

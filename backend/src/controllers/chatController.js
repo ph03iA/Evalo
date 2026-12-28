@@ -2,16 +2,15 @@ import { chatClient } from "../lib/stream.js";
 
 export async function getStreamToken(req, res) {
     try {
-        //use clerkId for stream (not mongodb _id) => it should match the id we have in the stream dashbord 
-        const token = chatClient.createToken(req.user.clerkId);
+        const token = chatClient.createToken(req.user.id);
         res.status(200).json({
             token,
-            userId: req.user.clerkId,
+            userId: req.user.id,
             userName: req.user.name,
-            userImage: req.user.image
+            userImage: req.user.profilePicture
         });
     } catch (error) {
         console.log("Error in getStreamToken controller", error);
-        res.status(500).json({ msg: "Internal Server Error" });
+        res.status(500).json({ message: "Internal Server Error" });
     }
 }

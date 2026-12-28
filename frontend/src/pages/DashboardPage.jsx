@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { useUser } from "@clerk/clerk-react";
 import { useActiveSessions, useCreateSession, useMyRecentSessions } from "../hooks/useSessions";
+import { useUser } from "../hooks/useUser";
 import Navbar from "../components/Navbar";
 import WelcomeSection from "../components/WelcomeSection";
 import StatsCards from "../components/StatsCards";
@@ -41,8 +41,8 @@ function DashboardPage() {
   const recentSessions = recentSessionsData?.sessions || [];
 
   const isUserInSession = (session) => {
-    if (!user?.id) return false;
-    return session.host?.clerkId === user.id || session.participant?.clerkId === user.id;
+    if (!user) return false;
+    return session.host?._id === user._id || session.participant?._id === user._id;
   };
 
   return (

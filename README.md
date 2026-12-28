@@ -32,7 +32,7 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 - **Problem Library**: Curated collection of coding problems for interviews
 
 ### 🔐 Authentication & Security
-- **Secure Authentication**: Powered by Clerk for enterprise-grade security
+- **Google Sign-In**: People sign in with their Google account, and Evalo stores no passwords
 - **User Profiles**: Automatic user profile management
 - **Session Privacy**: Each session is isolated and secure
 
@@ -43,7 +43,7 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 - Node.js (v18 or higher)
 - npm or yarn
 - MongoDB database
-- Clerk account (for authentication)
+- Google OAuth client (for signing in, see [Google Sign-In](#google-sign-in))
 - Stream.io account (for video calls)
 - Piston API access (for code execution)
 
@@ -78,9 +78,11 @@ Evalo is a modern platform for conducting technical interviews with real-time co
    CLIENT_URL=http://localhost:5173
    VITE_API_URL=http://localhost:3000/api
    
-   # Clerk Configuration
-   CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
-   CLERK_SECRET_KEY=your_clerk_secret_key
+   # Google sign-in
+   GOOGLE_CLIENT_ID=your_google_client_id
+   GOOGLE_CLIENT_SECRET=your_google_client_secret
+   # 32 random characters or more, for example from: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   SESSION_SECRET=
    
    # Stream.io Configuration
    STREAM_API_KEY=your_stream_api_key
@@ -89,7 +91,7 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 
    Create a `.env` file in the `frontend` directory:
    ```env
-   VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
+   VITE_STREAM_API_KEY=your_stream_api_key
    VITE_API_URL=http://localhost:3000/api
    ```
 
@@ -146,7 +148,6 @@ evalo/
 - **Tailwind CSS** - Styling
 - **React Router** - Routing
 - **TanStack Query** - Data fetching and caching
-- **Clerk** - Authentication
 - **Stream.io** - Video calls and chat
 
 ### Backend
@@ -154,7 +155,7 @@ evalo/
 - **Express** - Web framework
 - **MongoDB** - Database
 - **Mongoose** - ODM for MongoDB
-- **Clerk** - Authentication middleware
+- **Google OAuth 2.0** - Sign-in, the login itself is a signed cookie made by the backend
 - **Stream.io** - Video and chat backend
 
 ## 🎮 Usage
@@ -182,6 +183,17 @@ evalo/
 
 ## 🔧 Configuration
 
+### Google Sign-In
+
+1. Open the [Google Auth Platform](https://console.cloud.google.com/auth/overview), create a project and click "Get started". Choose **External** as the audience. Do not use "Personal mode": then only you can sign in, and it cannot be changed later.
+2. Under **Clients**, create a client of the type **Web application**.
+3. Add the **Authorized redirect URIs**. Each address where the app runs needs its own, and it must match exactly:
+   - `http://localhost:3000/api/auth/google/callback` for development and Docker
+   - `https://your-site/api/auth/google/callback` for the deployed app
+4. Copy the client ID and the client secret into the environment variables. Google shows the secret only once.
+
+The app asks Google for the name, email address and picture only. That is why anyone with a Google account can sign in while the app is still in "Testing" at Google.
+
 ### Code Execution
 
 The application uses Piston API for code execution. Make sure your Piston API endpoint is configured correctly in `frontend/src/lib/piston.js`.
@@ -195,6 +207,12 @@ Stream.io is used for video communication. Configure your Stream.io credentials 
 MongoDB is used for storing sessions and user data. Ensure your MongoDB connection string is correctly set in the backend `.env` file.
 
 ## 📝 API Endpoints
+
+### Sign-in
+- `GET /api/auth/google` - Go to Google (`returnTo` is the page to come back to)
+- `GET /api/auth/google/callback` - Google sends the person back here
+- `GET /api/auth/me` - Get the signed-in user
+- `POST /api/auth/sign-out` - Sign out
 
 ### Sessions
 - `GET /api/sessions/active` - Get all active sessions
