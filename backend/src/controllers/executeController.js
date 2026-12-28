@@ -1,23 +1,17 @@
 import { ENV } from "../lib/env.js";
 
-const RUNTIMES = new Map([
-    ["javascript", { version: "18.15.0", file: "main.js" }],
-    ["python", { version: "3.10.0", file: "main.py" }],
-    ["java", { version: "15.0.2", file: "main.java" }],
-]);
-
 // much longer than Piston's own 3 s limit, so an endless loop is reported by Piston and not as a broken runner
 const TIMEOUT_MS = 20_000;
 
+// only Java, the browser runs JavaScript and Python itself
 export async function executeCode(req, res) {
     const { language, code } = req.body ?? {};
-    const runtime = RUNTIMES.get(language);
 
-    if (!runtime || typeof code !== "string") {
-        return res.status(400).json({ message: "A supported language and the code are required." });
+    if (language !== "java" || typeof code !== "string") {
+        return res.status(400).json({ message: "Only Java code runs here." });
     }
     if (!ENV.PISTON_URL) {
-        return res.status(503).json({ message: "Running code is not set up on this server yet (PISTON_URL is missing)." });
+        return res.status(503).json({ message: "Running Java is not set up on this server yet (PISTON_URL is missing)." });
     }
 
     try {
@@ -26,8 +20,8 @@ export async function executeCode(req, res) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 language,
-                version: runtime.version,
-                files: [{ name: runtime.file, content: code }],
+                version: "15.0.2",
+                files: [{ name: "main.java", content: code }],
             }),
             signal: AbortSignal.timeout(TIMEOUT_MS),
         });
