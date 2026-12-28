@@ -66,7 +66,8 @@ const startServer = async () => {
             throw new Error("Sign-in is not set up. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and SESSION_SECRET (32 characters or more) are needed, see the README.");
         }
         await connectDB();
-        app.listen(ENV.PORT, () => {
+        app.listen(ENV.PORT, (error) => {
+            if (error) throw error; // express 5 reports a taken port here
             console.log("server is running on port " + ENV.PORT);
             startKeepAlive();
         });

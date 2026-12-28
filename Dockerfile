@@ -2,7 +2,6 @@ FROM node:24-alpine AS build
 
 WORKDIR /app
 
-COPY package.json ./
 COPY backend/package*.json ./backend/
 COPY frontend/package*.json ./frontend/
 
@@ -18,6 +17,8 @@ ARG VITE_STREAM_API_KEY
 ENV VITE_API_URL=$VITE_API_URL
 ENV VITE_STREAM_API_KEY=$VITE_STREAM_API_KEY
 
+# without it the image builds fine, but video, chat and code sync do not work
+RUN : "${VITE_STREAM_API_KEY:?is empty, use: docker compose --env-file .env.docker up --build}"
 RUN npm run build --prefix frontend
 RUN npm prune --omit=dev --prefix backend
 
@@ -29,7 +30,6 @@ ENV PORT=3000
 
 WORKDIR /app/backend
 
-COPY package.json /app/package.json
 COPY --from=build /app/backend ./
 COPY --from=build /app/frontend/dist ../frontend/dist
 
