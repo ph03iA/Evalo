@@ -19,8 +19,6 @@ export const ENV = {
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
     SESSION_SECRET: process.env.SESSION_SECRET,
-    STREAM_API_KEY: process.env.STREAM_API_KEY,
-    STREAM_API_SECRET: process.env.STREAM_API_SECRET,
     PISTON_URL: process.env.PISTON_URL,
     TURN_URLS: process.env.TURN_URLS,
     TURN_SECRET: process.env.TURN_SECRET,

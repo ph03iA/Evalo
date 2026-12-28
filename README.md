@@ -43,7 +43,6 @@ Evalo is a modern platform for conducting technical interviews with real-time co
 - npm (not 11.6.2: it writes a `frontend/package-lock.json` that `npm ci` and the Docker build refuse; `npm install -g npm@11` updates it)
 - MongoDB database
 - Google OAuth client (for signing in, see [Google Sign-In](#google-sign-in))
-- Stream.io account (for video calls)
 - Your own Piston server (only for running Java, see [Code Execution](#code-execution))
 
 ### Installation
@@ -78,10 +77,6 @@ Evalo is a modern platform for conducting technical interviews with real-time co
    GOOGLE_CLIENT_SECRET=your_google_client_secret
    # 32 random characters or more, for example from: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    SESSION_SECRET=
-   
-   # Stream.io Configuration
-   STREAM_API_KEY=your_stream_api_key
-   STREAM_API_SECRET=your_stream_api_secret
    
    # Running Java
    PISTON_URL=http://localhost:2000/api/v2
@@ -158,8 +153,7 @@ evalo/
 - **MongoDB** - Database
 - **Mongoose** - ODM for MongoDB
 - **Google OAuth 2.0** - Sign-in, the login itself is a signed cookie made by the backend
-- **ws** - Live connection (WebSocket) between the two people of a session
-- **Stream.io** - Video backend
+- **ws** and **Yjs** - Live connection (WebSocket) for the shared code and the chat
 
 ## 🎮 Usage
 
@@ -263,9 +257,6 @@ MongoDB is used for storing sessions and user data. Ensure your MongoDB connecti
 - `POST /api/sessions/:id/join` - Join a session
 - `POST /api/sessions/:id/end` - End a session
 - `WebSocket /api/sessions/:id/live` - Live connection of the two people in a session
-
-### Video
-- `GET /api/chat/token` - Get the Stream.io token for the video call
 
 ### Code execution
 - `POST /api/execute` - Run Java code (`language` and `code`), returns `stdout`, `stderr`, `code` and `signal`

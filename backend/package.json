@@ -13,14 +13,12 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@stream-io/node-sdk": "^0.7.12",
     "compression": "^1.8.2",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.19.1",
-    "stream-chat": "^9.24.0",
     "ws": "^8.23.4",
     "yjs": "^13.6.33"
   },

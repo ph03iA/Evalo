@@ -1,6 +1,4 @@
-import { randomUUID } from "crypto";
 import { closeRoom } from "../lib/live.js";
-import { streamClient } from "../lib/stream.js";
 import Session from "../models/Session.js";
 
 // what other people may see of a user
@@ -15,28 +13,11 @@ export async function createSession(req, res) {
             return res.status(400).json({ message: "Problem and difficulty are required." });
         }
 
-        //generate a unique callId for stream video call
-        const callId = `session_${randomUUID()}`;
-
-        const session = new Session({
-            problem,
-            difficulty,
-            host: userId,
-            callId
-        });
+        const session = new Session({ problem, difficulty, host: userId });
 
         const invalid = session.validateSync();
         if (invalid) return res.status(400).json({ message: invalid.message });
 
-        //create a stream video call here
-        await streamClient.video.call("default", callId).getOrCreate({
-            data: {
-                created_by_id: req.user.id,
-                custom: { problem, difficulty, sessionId: session._id.toString() }
-            }
-        });
-
-        //saved last: if Stream fails, no dead session is left in the lobby
         await session.save();
         res.status(201).json({ session });
     } catch (error) {
@@ -48,7 +29,6 @@ export async function createSession(req, res) {
 export async function getActiveSessions(_, res) {
     try {
         const sessions = await Session.find({ status: "active" })
-            .select("-callId")
             .populate("host", PUBLIC_PROFILE)
             .populate("participant", PUBLIC_PROFILE)
             .sort({ createdAt: -1 })
@@ -92,10 +72,6 @@ export async function getSessionById(req, res) {
         if (!session) {
             return res.status(404).json({ message: "Session not found." });
         }
-
-        //the callId opens the video call, so only the two people in the session get it
-        const isMember = [session.host, session.participant].some((person) => person?._id.equals(req.user._id));
-        if (!isMember) session.callId = undefined;
 
         res.status(200).json({ session });
     } catch (error) {
@@ -162,16 +138,9 @@ export async function endSession(req, res) {
             return res.status(400).json({ message: "Session is already completed." });
         }
 
-        //saved first: a Stream failure below must not keep the session open forever
         session.status = "completed";
         await Session.updateOne({ _id: id }, { status: "completed", $unset: { shared: 1 } });
         closeRoom(id);
-
-        //delete video call
-        await streamClient.video
-            .call("default", session.callId)
-            .delete({ hard: true })
-            .catch((error) => console.error("Could not delete the video call", session.callId, error));
 
         res.status(200).json({ session, message: "Session ended successfully." });
 

@@ -1,19 +1,10 @@
-// No network and no database: Stream and the models are replaced, the rules in the controllers are the real ones.
+// No database: the models are replaced, the rules in the controllers are the real ones.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { Types } from "mongoose";
+import { createSession, endSession, joinSession } from "../src/controllers/sessionController.js";
+import Session from "../src/models/Session.js";
 
-// set before the imports below, so the real keys from .env are never used here
-process.env.STREAM_API_KEY = "test";
-process.env.STREAM_API_SECRET = "test";
-
-const { default: Session } = await import("../src/models/Session.js");
-const { streamClient } = await import("../src/lib/stream.js");
-const { createSession, endSession, joinSession } = await import("../src/controllers/sessionController.js");
-
-const streamIsDown = async () => {
-    throw new Error("Stream is down");
-};
 const person = () => {
     const _id = new Types.ObjectId();
     return { _id, id: _id.toString() };
@@ -33,19 +24,12 @@ const send = async (handler, req) => {
     return res;
 };
 
-let call;
-
-beforeEach(() => {
-    call = { getOrCreate: async () => {}, delete: async () => {} };
-    mock.method(streamClient.video, "call", () => call);
-    mock.method(console, "log", () => {});
-    mock.method(console, "error", () => {});
-});
+beforeEach(() => mock.method(console, "log", () => {}));
 afterEach(() => mock.restoreAll());
 
 // One stored session. Like MongoDB, findOneAndUpdate checks and writes in one step.
 const storeSession = () => {
-    const row = { _id: new Types.ObjectId(), callId: "call", status: "active", host: new Types.ObjectId(), participant: null };
+    const row = { _id: new Types.ObjectId(), status: "active", host: new Types.ObjectId(), participant: null };
 
     mock.method(Session, "findById", async () => ({ ...row }));
     mock.method(Session, "updateOne", async (_filter, update) => void Object.assign(row, update));
@@ -67,23 +51,22 @@ test("two people join at once: one gets the seat, the other hears it is full", a
     assert.equal(row.participant, ann._id);
 });
 
-test("no session is saved when Stream fails, or it would stay in the lobby without a call", async () => {
+test("only a complete session with a known difficulty is saved", async () => {
     const save = mock.method(Session.prototype, "save", async () => {});
-    const req = { body: { problem: "Two Sum", difficulty: "easy" }, user: person() };
+    const create = async (body) => (await send(createSession, { body, user: person() })).code;
 
-    assert.equal((await send(createSession, req)).code, 201);
-    call.getOrCreate = streamIsDown;
-    assert.equal((await send(createSession, req)).code, 500);
-
+    assert.equal(await create({ problem: "Two Sum", difficulty: "easy" }), 201);
+    assert.equal(await create({ problem: "Two Sum" }), 400);
+    assert.equal(await create({ problem: "Two Sum", difficulty: "impossible" }), 400);
     assert.equal(save.mock.callCount(), 1);
 });
 
-test("a session ends even when Stream fails", async () => {
+test("only the host can end a session", async () => {
     const row = storeSession();
-    call.delete = streamIsDown;
+    const end = async (_id) => (await send(endSession, { params: { id: row._id.toString() }, user: { _id } })).code;
 
-    const res = await send(endSession, { params: { id: row._id.toString() }, user: { _id: row.host } });
-
-    assert.equal(res.code, 200);
+    assert.equal(await end(new Types.ObjectId()), 403);
+    assert.equal(row.status, "active");
+    assert.equal(await end(row.host), 200);
     assert.equal(row.status, "completed");
 });

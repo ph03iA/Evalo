@@ -31,11 +31,6 @@ const sessionSchema = new mongoose.Schema({
         type: Buffer,
         select: false
     },
-    //stream video call id 
-    callId: {
-        type: String,
-        default: ""
-    },
 },
     { timestamps: true }
 );
